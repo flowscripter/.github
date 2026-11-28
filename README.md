@@ -68,6 +68,7 @@ Every non-archived repository in the org follows the same settings:
 * auto-merge on
 * branches deleted on merge
 * Dependabot alerts on
+* GitHub Pages on, built from GitHub Actions, for the types whose release workflow deploys the docs site (`"pages": true` in `scripts/repo-types.json`: bun-library, bun-rust-library, bun-wasm-rust-library and bun-webapp)
 * a `main` ruleset that requires a pull request with one approval (dismissed when later commits change the PR's diff, but kept when the branch is updated from `main`), linear history, no deletion or force-push, and strict status checks for the project type. Org owners can always bypass it. Release workflows rely on that: they push the version commit to `main` with `PUSH_TO_MAIN_TOKEN`, which belongs to an org owner. It also lets Nick merge his own PRs. `vectronic-claude` has the write role, not owner, so its PRs need Nick's approval.
 * the `agent-config` check (part of `lint-pr-message`), which fails a PR that adds agent configuration other than `CLAUDE.md` and `.claude/skills/`, or that changes agent instructions when it was not opened by `vectronic` or `vectronic-claude`.
 
@@ -103,7 +104,7 @@ python3 scripts/repo-settings.py new NAME TYPE [--no-codecov] [--private] [--dry
 
 The `audit-repo-settings` workflow runs the audit every Monday. A failing run is the signal that something has drifted. 
 
-It needs an org secret `AUDIT_REPO_TOKEN`: a fine-grained personal access token with the flowscripter org as resource owner, access to all repositories, and read-only permissions for Administration, Actions, Contents and Metadata. Dependabot alerts, Code scanning alerts and Secret scanning alerts (all read) are needed as well.
+It needs an org secret `AUDIT_REPO_TOKEN`: a fine-grained personal access token with the flowscripter org as resource owner, access to all repositories, and read-only permissions for Administration, Actions, Contents, Metadata and Pages. Dependabot alerts, Code scanning alerts and Secret scanning alerts (all read) are needed as well.
 
 #### Exceptions
 
@@ -135,6 +136,15 @@ The following workflows run on the 1st of each month and can also be started by 
 - `security-alerts` fails when any non-archived repo has an open high or critical Dependabot alert, any open CodeQL or secret scanning alert, or has drifted from the org security configuration. A failing run is the signal to triage.
 - `security-rescan-issue` opens one issue titled `security: monthly deep scan due YYYY-MM`. It groups repos as Needs baseline, Changed since last scan, Up to date or Deferred, using `security/scan-ledger.json`. It does nothing if the issue for that month already exists.
 
+#### Running the Deep Scans
+
+Each repo is scanned on a clean clone of its default branch at `~/projects/flowscripter/worktrees/<repo>/security-scan`, which `security-audit.py prepare <repo>` creates or resets, so a scan is never tagged dirty and never touches a working copy. There are two ways to run them, and they can be mixed:
+
+- **Idle sweeps:** Nick comments `/approve` on the monthly issue. When a sweep has nothing else to report, `security-audit.py next` names the next due repo and the main session scans it. At most 3 scans run per UTC day, counted from the local scan reports, so a month's scans spread over a few days of low activity. `/park` on the issue stops it.
+- **By hand:** `python3 scripts/security-audit.py run [REPO...]` prepares each due repo (or the named ones) and opens an interactive Claude Code session there with the scan command already given. After each one it asks before starting the next, so `/usage` can be checked.
+
+Afterwards `security-audit.py record` adds every local scan the ledger lacks, and Claude opens the ledger PR and proposes issues for new findings. `security-audit.py due` lists what is left to scan and what is scanned but not recorded.
+
 `security-alerts` uses `AUDIT_REPO_TOKEN`. `security-rescan-issue` needs an org secret `CLAUDE_CREATE_TICKET_TOKEN`: a fine-grained personal access token created by the machine account, with the flowscripter org as resource owner, and Issues (read and write), Contents (read) and Metadata (read) permissions. Both tokens expire, so renew them before then.
 
 #### Scan Ledger
@@ -147,6 +157,11 @@ The following workflows run on the 1st of each month and can also be started by 
 python3 scripts/security-audit.py alerts
 python3 scripts/security-audit.py rescan
 python3 scripts/security-audit.py ledger-add REPO CLAUDE-SECURITY-REVISION-SHA.json
+python3 scripts/security-audit.py due
+python3 scripts/security-audit.py prepare REPO
+python3 scripts/security-audit.py run [REPO...]
+python3 scripts/security-audit.py next
+python3 scripts/security-audit.py record
 ```
 
 `ledger-add` records a finished scan from the revision file in the scan output directory.

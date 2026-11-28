@@ -25,6 +25,7 @@ Shared by the sweep and every skill that works an issue. Board stages, routing a
 - Choose the type deliberately. `feat`, `fix` and `perf` cut a release, and in this org `docs` and `chore` cut a patch release too. `build`, `ci`, `refactor`, `style` and `test` don't release.
 - Never add AI or Claude attribution to commits, PR bodies or comments.
 - End every comment and every issue body you post with `<!-- flowscripter-agent:v1 -->`, included in the first post.
+- Whenever you leave a card with Nick (Review or Verification), your newest comment on the issue must end with one line saying exactly what he has to do, before the marker: `**For Nick:** approve <PR links>`, `push <branch>`, `answer the question above`, `test the NICK items, then close this issue` or `close this issue`. Repeat it in any later comment that leaves the card with him, because only the newest one counts.
 - A fix that needs a workflow-file change can't be pushed with the machine token. Commit it on a local branch, tell Nick the branch, the change and why on the issue, and move the card to Review (`sweep.py move`), which assigns him. After he pushes, open the PRs as `vectronic-claude` so he can approve them.
 - Put worktrees under `~/projects/flowscripter/worktrees/<repo>/<branch>` (`git worktree add ~/projects/flowscripter/worktrees/<repo>/<branch> ...`), never inside a clone, so Nick can open them in a remote VS Code. The WorktreeCreate hook does the same for agent-isolation worktrees.
 - Push only over HTTPS with the machine token. The settings env forces this, and the guard hook blocks SSH pushes. A push with Nick's key is recorded as his own push, and gets his org-owner bypass.
@@ -64,7 +65,8 @@ Planning happens in the main session, with Nick, one ticket at a time. Subagents
 
 ## Security
 
-- Scans use the `claude-security` plugin, run on the main session's model, and are triggered only by Nick. The sweep never scans and never opens security issues.
+- Scans use the `claude-security` plugin, run on the main session's model, and are triggered only by Nick: by running `security-audit.py run` himself, or by a `/approve` or `/go` on the open monthly `security: monthly deep scan due` issue, after which the main session scans one repo per `[security-scan]` item (`security-audit.py next` gates it: approval, at most 3 scans a UTC day, idle sweeps only). A later `/park` on that issue stops it. The sweep itself never scans and never opens security issues.
+- Always scan the clean clone that `security-audit.py prepare <repo>` makes under `~/projects/flowscripter/worktrees/<repo>/security-scan`, never Nick's working copy.
 - Findings become issues only through Nick.
 - In public places, say what is wrong and where at a high level. Exploit steps, payloads, credential values and per-repo finding counts stay local.
 - Scan report directories (`CLAUDE-SECURITY-*`) are gitignored and never committed.

@@ -38,7 +38,7 @@ The status is the stage. The assignee shows whose turn it is, so "assigned to me
 | Review, Verification | `vectronic` |
 | Done | left as it is |
 
-The loop manages only those two accounts and leaves anyone else assigned. `sweep.py move` sets the assignee with the card, and each sweep runs `sweep.py assignees --apply`, which also catches a Spec or Plan PR whose review request changed. Whenever the next step is Nick's, such as a question, a PR to approve or a workflow branch to push, the card goes to Review.
+The loop manages only those two accounts and leaves anyone else assigned. `sweep.py move` sets the assignee with the card, and each sweep runs `sweep.py assignees --apply`, which also catches a Spec or Plan PR whose review request changed. Whenever the next step is Nick's, such as a question, a PR to approve or a workflow branch to push, the card goes to Review. The bot's newest comment on the issue then ends with a `**For Nick:**` line saying exactly what to do. `sweep.py transitions` reports `[for-nick]` for a Review or Verification card without one.
 
 The issue type follows the form: Change, Bug or Task. Each form sets it. The loop sets `Task` on sub-issues and `Bug` on CI-failure issues, and each sweep runs `sweep.py types --apply` to fill in any open issue whose form headings or marker show its type. Bot proposals get no type.
 
@@ -83,7 +83,7 @@ A `vectronic` comment with no command keeps today's rule ("Nick has the last wor
 
 ## Report tags
 
-`[pickup]`, `[spec]`, `[plan]`, `[split]`, `[fix]`, `[reply]`, `[cascade-bump]`, `[verify]`, `[decision]`, `[ci-fix]`.
+`[pickup]`, `[spec]`, `[plan]`, `[split]`, `[fix]`, `[reply]`, `[cascade-bump]`, `[verify]`, `[decision]`, `[ci-fix]`, `[for-nick]`, `[security-scan]`.
 
 | Tag | Main session runs |
 |---|---|
@@ -93,3 +93,5 @@ A `vectronic` comment with no command keeps today's rule ("Nick has the last wor
 | `pickup`, `fix`, `ci-fix`, `cascade-bump` | `flowscripter-implement` (after choosing the route, for `pickup`) |
 | `verify` | `flowscripter-verify` |
 | `reply`, `decision` | itself (or an interview, for a decision) |
+| `for-nick` | itself: one comment ending with the `**For Nick:**` line |
+| `security-scan` | itself, never a subagent (the plugin needs the main session's Workflow tool): `security-audit.py prepare <repo>`, then the `claude-security` skill on that scan dir at the given effort, declining patches. Then `security-audit.py record` in a `.github` worktree, one ledger PR per month (branch `chore/security-ledger-YYYY-MM`, pushed again for each scan), and finding proposals per `rules.md` |

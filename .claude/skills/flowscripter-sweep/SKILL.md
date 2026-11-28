@@ -126,6 +126,10 @@ Read sub-issues with `gh api repos/flowscripter/<repo>/issues/<n>/sub_issues` an
 
 If Nick moved a card himself, respect the move: a card he put in `In Progress` with no open PR is ACTIONABLE `[pickup]`; a card he put in `Backlog` stays parked.
 
+## Idle security scan
+
+Only when this sweep has no other ACTIONABLE item, run `python3 -I /home/nick/projects/flowscripter/.github/scripts/security-audit.py next`. If it prints `<repo> <effort> <scan dir>`, report ACTIONABLE `<repo>: security scan at <effort> in <scan dir> [needs: security-scan]` and `IDLE: no`. If it prints `none: ...`, add nothing. Never scan in the sweep itself.
+
 ## Metrics
 
 `sweep.py move` appends one line per move to `~/.local/state/flowscripter/transitions.jsonl`:
@@ -148,6 +152,7 @@ A re-run of a workflow run executes the commit it originally ran, not the curren
 
 - Re-run failed or cancelled CI jobs when the failure is clearly a flake or a fail-fast cancellation, not a code problem.
 - Update a stacked or out-of-date PR branch (`gh api -X PUT repos/<o>/<r>/pulls/<n>/update-branch`) when it's only behind main and has no conflicts.
+- `[for-nick]` from `sweep.py transitions`: a Review or Verification card whose newest `vectronic-claude` comment has no `**For Nick:**` line. Unless another ACTIONABLE row applies to the card, which comes first, post a short comment on the issue saying what Nick has to do now (approve which PRs, push which branch, answer which question, test, or close), ending with the `**For Nick:**` line from `rules.md`. Report it under DONE THIS SWEEP.
 - For every open PR by `vectronic-claude`: assign Nick if he isn't assigned, drafts included. If it isn't a draft and has neither a pending review request for him nor any review from him, request his review (`gh api -X POST repos/<o>/<r>/pulls/<n>/requested_reviewers -f 'reviewers[]=vectronic'`). This is a backstop: PRs should get both when they are opened. Report each one under DONE THIS SWEEP.
 
 Every comment and issue you post MUST end with `<!-- flowscripter-agent:v1 -->` in the text of the first post. Don't do anything else that writes: no code changes, no new PRs, no new issues except the CI-failure issues above, no sub-issues (the plan skill creates them), no picking up Backlog cards, no moving cards to Review except by the "blocked on Nick" row above, no closing or merging, no comments on external repos. Never add AI or Claude attribution.
@@ -159,7 +164,7 @@ Keep it under 30 lines, plain text, in this format:
 ```
 SWEEP <UTC time>
 ACTIONABLE:
-- <repo>#<n>: <one-line ask> [needs: pickup|spec|plan|split|fix|reply|cascade-bump|verify|decision|ci-fix]
+- <repo>#<n>: <one-line ask> [needs: pickup|spec|plan|split|fix|reply|cascade-bump|verify|decision|ci-fix|security-scan]
 MOVED THIS SWEEP:
 - <repo>#<n>: <from> -> <to> (<why>)
 DONE THIS SWEEP:

@@ -17,7 +17,7 @@ You verify ONE issue `<repo>#<n>` (a parent intent or a standalone issue). The s
 
 ## Post
 
-ONE comment on the issue: what was fixed, the merged PRs, released versions, the per-criterion table (criterion, how checked, result), and for Nick the exact commands to repeat the check plus the `NICK` items. End with `<!-- flowscripter-agent:v1 -->`. Update the pinned `<!-- flowscripter-spec:v1 -->` comment's stage line if there is one.
+ONE comment on the issue: what was fixed, the merged PRs, released versions, the per-criterion table (criterion, how checked, result), and for Nick the exact commands to repeat the check plus the `NICK` items. Its last line before the marker is `**For Nick:** test the NICK items, then close this issue` (or `**For Nick:** close this issue` when there are no NICK items; on a FAIL, leave it out, because the card goes back to In Progress). End with `<!-- flowscripter-agent:v1 -->`. Update the pinned `<!-- flowscripter-spec:v1 -->` comment's stage line if there is one.
 
 ## Report
 
