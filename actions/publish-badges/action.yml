@@ -1,0 +1,28 @@
+name: publish-badges
+description: 'Write the version, coverage, license and docs badges as SVGs and force-push them as one orphan commit to the badges branch'
+inputs:
+  version:
+    description: 'Released version, for example v1.2.3'
+    required: true
+  coverage:
+    description: 'Total line coverage in percent, empty for no coverage data (badge shows n/a)'
+    required: false
+    default: ''
+  docs-url:
+    description: 'URL of the published docs. Empty means no docs badge'
+    required: false
+    default: ''
+  token:
+    description: 'Token that can push to the repo (PUSH_TO_MAIN_TOKEN)'
+    required: true
+runs:
+  using: "composite"
+  steps:
+    - name: Publish badges
+      run: python3 -I "$GITHUB_ACTION_PATH/badges.py"
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        COVERAGE: ${{ inputs.coverage }}
+        DOCS_URL: ${{ inputs.docs-url }}
+        TOKEN: ${{ inputs.token }}

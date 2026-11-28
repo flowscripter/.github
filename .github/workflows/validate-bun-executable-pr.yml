@@ -2,6 +2,21 @@ name: validate-bun-executable-pr
 on:
   workflow_call:
     inputs:
+      coverage-total-min:
+        description: "Minimum total line coverage, in percent"
+        required: false
+        type: number
+        default: 80
+      coverage-patch-min:
+        description: "Minimum line coverage of the lines added by the PR, in percent"
+        required: false
+        type: number
+        default: 80
+      coverage-gate:
+        description: "Fail the check job when a coverage threshold is not met. When false, coverage is only reported in the job summary"
+        required: false
+        type: boolean
+        default: false
       minify:
         description: "Minify the compiled executable (whitespace and syntax only, identifiers are not renamed)"
         required: false
@@ -17,9 +32,6 @@ on:
         required: false
         type: boolean
         default: true
-    secrets:
-      CODECOV_TOKEN:
-        required: false # if not provided codecov will not be run
 jobs:
   changes:
     runs-on: ubuntu-latest
@@ -46,7 +58,9 @@ jobs:
         if: needs.changes.outputs.docs-only != 'true'
         uses: flowscripter/.github/actions/check-bun-source@v1
         with:
-          codecov-token: ${{ secrets.CODECOV_TOKEN }}
+          coverage-total-min: ${{ inputs.coverage-total-min }}
+          coverage-patch-min: ${{ inputs.coverage-patch-min }}
+          coverage-gate: ${{ inputs.coverage-gate }}
   test:
     needs: changes
     runs-on: ${{ matrix.os }}

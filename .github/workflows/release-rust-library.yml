@@ -2,8 +2,6 @@ name: release-rust-library
 on:
   workflow_call:
     secrets:
-      CODECOV_TOKEN:
-        required: false # if not provided codecov will not be run
       PUSH_TO_MAIN_TOKEN:
         required: true
       CARGO_REGISTRY_TOKEN:
@@ -33,11 +31,14 @@ jobs:
     needs: changes
     if: needs.changes.outputs.docs-only != 'true'
     runs-on: ubuntu-latest
+    outputs:
+      coverage-total: ${{ steps.check.outputs.coverage-total }}
     steps:
       - name: Check Rust Source
+        id: check
         uses: flowscripter/.github/actions/check-rust-source@v1
         with:
-          codecov-token: ${{ secrets.CODECOV_TOKEN }}
+          coverage-gate: false
   test:
     needs: changes
     if: needs.changes.outputs.docs-only != 'true'
@@ -57,6 +58,8 @@ jobs:
       contents: write
       issues: write
       pull-requests: write
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
     steps:
       - name: Checkout source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -100,3 +103,26 @@ jobs:
           GITHUB_ACTION: yes
           GITHUB_TOKEN: ${{ secrets.PUSH_TO_MAIN_TOKEN }}
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+      - name: Determine release tag
+        id: release
+        run: echo "tag=$(git tag --points-at HEAD | head -n1)" >> "$GITHUB_OUTPUT"
+        shell: bash
+  badges:
+    runs-on: ubuntu-latest
+    needs:
+      - release
+      - check
+    if: needs.release.outputs.tag != ''
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Publish badges
+        uses: flowscripter/.github/actions/publish-badges@v1
+        with:
+          token: ${{ secrets.PUSH_TO_MAIN_TOKEN }}
+          version: ${{ needs.release.outputs.tag }}
+          coverage: ${{ needs.check.outputs.coverage-total }}
