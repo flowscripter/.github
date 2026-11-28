@@ -193,6 +193,34 @@ class Badge(unittest.TestCase):
         self.assertFalse({"Done", "Not planned", "Duplicate"} & set(sweep.BADGE.values()))
 
 
+class Assignee(unittest.TestCase):
+    def test_whose_turn(self):
+        self.assertIsNone(sweep.assignee_for("Backlog"))
+        self.assertEqual(sweep.assignee_for("In Progress"), sweep.BOT)
+        self.assertEqual(sweep.assignee_for("Review"), sweep.NICK)
+        self.assertEqual(sweep.assignee_for("Verification"), sweep.NICK)
+
+    def test_spec_and_plan_follow_the_docs_pr(self):
+        for s in ("Spec", "Plan"):
+            self.assertEqual(sweep.assignee_for(s, open_pr=False), sweep.BOT)
+            self.assertEqual(sweep.assignee_for(s, open_pr=True), sweep.NICK)
+
+    def test_done_and_off_board_are_left_alone(self):
+        self.assertEqual(sweep.assignee_for("Done"), "skip")
+        self.assertEqual(sweep.assignee_for(None), "skip")
+
+    def test_ready_pr(self):
+        self.assertTrue(sweep.has_ready_pr([{"state": "OPEN", "draft": False, "nick_requested": True}]))
+        self.assertFalse(sweep.has_ready_pr([{"state": "OPEN", "draft": False, "nick_requested": False}]))
+        self.assertFalse(sweep.has_ready_pr([{"state": "OPEN", "draft": True, "nick_requested": True},
+                                             {"state": "MERGED", "draft": False, "nick_requested": True}]))
+
+    def test_index_refs_marks_review_requests(self):
+        prs = [{"repo": "r", "number": 1, "state": "OPEN", "title": "t", "url": "u", "body": "Refs #5",
+                "reviewRequests": [{"login": sweep.NICK}]}]
+        self.assertTrue(sweep.index_refs(prs)[("r", 5)][0]["nick_requested"])
+
+
 class IssueType(unittest.TestCase):
     def test_forms_and_markers(self):
         self.assertEqual(sweep.issue_type_for("### What happened\nx\n### Expected behaviour"), "Bug")

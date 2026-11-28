@@ -50,7 +50,7 @@ Claude sessions must push with the machine account's token, never with a local u
 ```bash
 python3 scripts/sweep.py scope | board | transitions | metrics
 python3 scripts/sweep.py move REPO NUMBER STATUS
-python3 scripts/sweep.py badges | types [--apply]
+python3 scripts/sweep.py badges | types | assignees [--apply]
 python3 scripts/sweep.py thread REPO NUMBER
 python3 scripts/sweep.py release REPO
 python3 -I scripts/test_sweep.py

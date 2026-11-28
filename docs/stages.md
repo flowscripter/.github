@@ -10,11 +10,11 @@ Shared by the sweep and the stage skills. The full design is in [agentic-sdlc.md
 | Spec | spec.md PR being written or waiting on Nick | sweep, when the spec PR is merged -> Plan |
 | Plan | plan.md PR being written or waiting on Nick | sweep, when the plan PR is merged and the split is done -> In Progress |
 | In Progress | code work under way (parent: while any sub-issue is open) | main session / sweep -> Review |
-| Review | waiting on Nick: code PR ready, or a question asked | sweep, on Nick's command or comment |
+| Review | waiting on Nick: code PR ready, a question asked, or a branch for him to push | sweep, on Nick's command or comment |
 | Verification | released; agent self-check posted; Nick tests | Nick closes -> Done, or comments -> In Progress |
 | Done | closed | - |
 
-## Issue Status and Type
+## Issue Status, Assignee and Type
 
 The board's `Status` is the source of truth. Each issue's status badge (GitHub's org issue statuses) is derived from it, so the issue page shows roughly where the work is:
 
@@ -27,6 +27,18 @@ The board's `Status` is the source of truth. Each issue's status badge (GitHub's
 | Done | Done, set by GitHub when the issue closes |
 
 The loop never sets `Done`, `Not planned` or `Duplicate`, because those close the issue. `sweep.py move` sets the card and the badge in one step, and each sweep runs `sweep.py badges --apply` to correct cards moved by hand.
+
+The status is the stage. The assignee shows whose turn it is, so "assigned to me" is Nick's list of what needs him:
+
+| Board Status | Assignee |
+|---|---|
+| Backlog | nobody |
+| Spec, Plan | `vectronic` while the docs PR has his review requested, otherwise `vectronic-claude` |
+| In Progress | `vectronic-claude` |
+| Review, Verification | `vectronic` |
+| Done | left as it is |
+
+The loop manages only those two accounts and leaves anyone else assigned. `sweep.py move` sets the assignee with the card, and each sweep runs `sweep.py assignees --apply`, which also catches a Spec or Plan PR whose review request changed. Whenever the next step is Nick's, such as a question, a PR to approve or a workflow branch to push, the card goes to Review.
 
 The issue type follows the form: Change, Bug or Task. Each form sets it. The loop sets `Task` on sub-issues and `Bug` on CI-failure issues, and each sweep runs `sweep.py types --apply` to fill in any open issue whose form headings or marker show its type. Bot proposals get no type.
 
