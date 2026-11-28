@@ -1,0 +1,42 @@
+name: coverage-report
+description: 'Report total and patch line coverage from lcov files in the job summary, and optionally fail below a threshold'
+inputs:
+  lcov:
+    description: 'Space-separated lcov file paths, relative to the repo root. Missing files are skipped; no data at all is reported and passes'
+    required: true
+  total-min:
+    description: 'Minimum total line coverage, in percent'
+    required: false
+    default: '80'
+  patch-min:
+    description: 'Minimum line coverage of the lines added by the PR, in percent'
+    required: false
+    default: '80'
+  gate:
+    description: 'Fail when a threshold is not met (true or false). When false, coverage is only reported'
+    required: false
+    default: 'false'
+  mode:
+    description: 'pr (total and patch, patch from the diff HEAD^1..HEAD, which needs fetch-depth 2) or push (total only)'
+    required: false
+    default: 'push'
+outputs:
+  total:
+    description: 'Total line coverage in percent with one decimal, empty when there is no coverage data'
+    value: ${{ steps.report.outputs.total }}
+  result:
+    description: 'pass, fail (a threshold is not met, whether or not the gate is on) or no-data'
+    value: ${{ steps.report.outputs.result }}
+runs:
+  using: "composite"
+  steps:
+    - name: Report coverage
+      id: report
+      run: python3 -I "$GITHUB_ACTION_PATH/coverage.py"
+      shell: bash
+      env:
+        LCOV: ${{ inputs.lcov }}
+        TOTAL_MIN: ${{ inputs.total-min }}
+        PATCH_MIN: ${{ inputs.patch-min }}
+        GATE: ${{ inputs.gate }}
+        MODE: ${{ inputs.mode }}

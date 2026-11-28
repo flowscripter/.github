@@ -1,14 +1,30 @@
 name: check-bun-wasm-rust-source
 description: 'Check Bun and Rust (WASM) Source'
 inputs:
-  codecov-token:
-    description: 'Codecov token'
-    required: false # if not provided codecov will not be run
+  coverage-total-min:
+    description: 'Minimum total line coverage, in percent'
+    required: false
+    default: '80'
+  coverage-patch-min:
+    description: 'Minimum line coverage of the lines added by a PR, in percent'
+    required: false
+    default: '80'
+  coverage-gate:
+    description: 'Fail when a coverage threshold is not met (true or false). When false, coverage is only reported'
+    required: false
+    default: 'false'
+outputs:
+  coverage-total:
+    description: 'Total line coverage in percent with one decimal, empty when there is no coverage data'
+    value: ${{ steps.coverage.outputs.total }}
 runs:
   using: "composite"
   steps:
     - name: Checkout source
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      with:
+        fetch-depth: 2
+        persist-credentials: false
     - name: Install Bun
       uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
       with:
@@ -56,15 +72,17 @@ runs:
         RUSTFLAGS: -Cinstrument-coverage
         LLVM_PROFILE_FILE: "%p-%m.profraw"
     - name: Run Bun tests
-      run: bun test --coverage --coverage-reporter=lcov > coverage-bun.lcov
+      run: bun test --coverage --coverage-reporter=lcov
       shell: bash
     - name: Generate docs
       run: bunx typedoc index.ts
       shell: bash
-    - name: Publish Bun Rust coverage report
-      uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
+    - name: Report coverage
+      id: coverage
+      uses: flowscripter/.github/actions/coverage-report@v1
       with:
-        files: ./coverage.lcov,./coverage-bun.lcov
-      env:
-        CODECOV_TOKEN: ${{ inputs.codecov-token }}
-      if: inputs.codecov-token != ''
+        lcov: coverage.lcov coverage/lcov.info
+        total-min: ${{ inputs.coverage-total-min }}
+        patch-min: ${{ inputs.coverage-patch-min }}
+        gate: ${{ inputs.coverage-gate }}
+        mode: ${{ github.event_name == 'pull_request' && 'pr' || 'push' }}
