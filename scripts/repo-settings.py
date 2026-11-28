@@ -301,6 +301,7 @@ def audit_repo(name):
     except GhError as e:
         f.append(("warn", "unable to read rulesets: %s" % e))
     f += restricted_findings(name)
+    f += pages_findings(name, rtype)
     return {"repo": name, "type": rtype, "findings": f}
 
 
@@ -395,6 +396,30 @@ def run_call(method, path, body, dry_run):
         api(path, method, body)
 
 
+def pages_findings(name, rtype):
+    """Types whose release workflow deploys Pages need Pages on, built from GitHub Actions."""
+    if not TYPES.get(rtype, {}).get("pages"):
+        return []
+    rc, out, err = gh(["api", "repos/%s/%s/pages" % (ORG, name)])
+    if rc != 0:
+        if "404" in err or "Not Found" in out + err:
+            return [("drift", "GitHub Pages is not enabled; the release workflow's Pages deploy will fail")]
+        return [("warn", "unable to read Pages settings: " + ((err.strip().splitlines() or ["?"])[0]))]
+    build = json.loads(out).get("build_type")
+    if build != "workflow":
+        return [("drift", "GitHub Pages builds from %s, expected GitHub Actions (build_type workflow)" % build)]
+    return []
+
+
+def apply_pages(name, rtype, dry_run):
+    for lvl, msg in pages_findings(name, rtype):
+        path = "repos/%s/%s/pages" % (ORG, name)
+        if "not enabled" in msg:
+            run_call("POST", path, {"build_type": "workflow"}, dry_run)
+        elif lvl == "drift":
+            run_call("PUT", path, {"build_type": "workflow"}, dry_run)
+
+
 def apply_repo(name, rtype, no_codecov, dry_run, fresh=False):
     """fresh=True means the repo was just created: skip reading current state."""
     checks, codecov_ok = required_checks(name, rtype)
@@ -423,6 +448,7 @@ def apply_repo(name, rtype, no_codecov, dry_run, fresh=False):
     else:
         print("ruleset already matches")
     apply_restricted(name, dry_run)
+    apply_pages(name, rtype, dry_run)
 
 
 def cmd_apply(args):

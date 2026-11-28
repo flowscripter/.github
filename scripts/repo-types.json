@@ -38,7 +38,8 @@
         "call-validate-bun-library-pr / test (windows-latest)",
         "call-validate-bun-library-pr / test (ubuntu-24.04-arm)",
         "call-validate-bun-library-pr / test (windows-11-arm)"
-      ]
+      ],
+      "pages": true
     },
     "bun-executable": {
       "template": "template-bun-executable",
@@ -71,7 +72,8 @@
         "call-validate-bun-webapp-pr / test (windows-latest)",
         "call-validate-bun-webapp-pr / test (ubuntu-24.04-arm)",
         "call-validate-bun-webapp-pr / test (windows-11-arm)"
-      ]
+      ],
+      "pages": true
     },
     "rust-library": {
       "template": "template-rust-library",
@@ -99,7 +101,8 @@
         "call-validate-bun-rust-library-pr / test (windows-latest)",
         "call-validate-bun-rust-library-pr / test (ubuntu-24.04-arm)",
         "call-validate-bun-rust-library-pr / test (windows-11-arm)"
-      ]
+      ],
+      "pages": true
     },
     "bun-wasm-rust-library": {
       "template": "template-bun-wasm-rust-library",
@@ -113,7 +116,8 @@
         "call-validate-bun-wasm-rust-library-pr / test (windows-latest)",
         "call-validate-bun-wasm-rust-library-pr / test (ubuntu-24.04-arm)",
         "call-validate-bun-wasm-rust-library-pr / test (windows-11-arm)"
-      ]
+      ],
+      "pages": true
     }
   },
   "restricted_refs": {
