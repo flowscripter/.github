@@ -1,5 +1,6 @@
 name: Task
 description: A small, well-understood piece of work in one repo, such as a config, dependency or docs change. Done on the short route.
+type: Task
 body:
   - type: textarea
     id: what
