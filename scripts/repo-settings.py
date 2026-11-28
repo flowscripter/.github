@@ -4,8 +4,8 @@
 Uses the gh CLI for all GitHub access (authenticate with GH_TOKEN or gh auth login).
 
   repo-settings.py audit [--repo NAME] [--json]
-  repo-settings.py apply (REPO [--type TYPE] | --all) [--no-codecov] [--dry-run]
-  repo-settings.py new NAME TYPE [--no-codecov] [--private] [--dry-run]
+  repo-settings.py apply (REPO [--type TYPE] | --all) [--dry-run]
+  repo-settings.py new NAME TYPE [--private] [--dry-run]
 
 Exit codes: 0 clean (warnings allowed), 1 drift found, 2 usage or auth error.
 """
@@ -23,8 +23,6 @@ with open(os.path.join(HERE, "repo-types.json")) as _f:
 
 ORG = CFG["org"]
 ACTIONS_ID = CFG["github_actions_integration_id"]
-CODECOV_ID = CFG["codecov"]["integration_id"]
-CODECOV_CHECKS = CFG["codecov"]["checks"]
 TYPES = CFG["types"]
 SPECIAL = CFG["special"]
 RESTRICTED = CFG["restricted_refs"]
@@ -133,8 +131,8 @@ def infer_type(repo):
 
 def required_checks(repo, rtype):
     if rtype == "special":
-        return SPECIAL[repo]["checks"], False
-    return TYPES[rtype]["checks"], True
+        return SPECIAL[repo]["checks"]
+    return TYPES[rtype]["checks"]
 
 
 def find_ruleset(repo):
@@ -148,7 +146,7 @@ def find_ruleset(repo):
     return None
 
 
-def ruleset_findings(rs, checks, codecov_allowed):
+def ruleset_findings(rs, checks):
     """Returns a list of (level, message) comparing a ruleset with the canonical one."""
     if rs is None:
         return [("drift", "no ruleset targeting ~DEFAULT_BRANCH")]
@@ -183,10 +181,9 @@ def ruleset_findings(rs, checks, codecov_allowed):
         missing = [c for c in checks if c not in have]
         if missing:
             f.append(("drift", "missing required checks: " + ", ".join(missing)))
-        allowed = set(checks) | (set(CODECOV_CHECKS) if codecov_allowed else set())
-        extra = sorted(have - allowed)
+        extra = sorted(have - set(checks))
         if extra:
-            f.append(("info", "extra required checks: " + ", ".join(extra)))
+            f.append(("drift", "extra required checks: " + ", ".join(extra)))
     return f
 
 
@@ -296,8 +293,7 @@ def audit_repo(name):
             if rs is None:
                 f.append(("drift", "no ruleset targeting ~DEFAULT_BRANCH"))
         else:
-            checks, codecov = required_checks(name, rtype)
-            f += ruleset_findings(rs, checks, codecov)
+            f += ruleset_findings(rs, required_checks(name, rtype))
     except GhError as e:
         f.append(("warn", "unable to read rulesets: %s" % e))
     f += restricted_findings(name)
@@ -354,16 +350,13 @@ def cmd_audit(args):
     return 1 if drifted else 0
 
 
-def build_ruleset(existing, checks, include_codecov):
-    statuses = [dict(c) for c in
-                (next((r["parameters"]["required_status_checks"] for r in existing["rules"]
-                       if r["type"] == "required_status_checks"), []) if existing else [])]
-    have = {c["context"] for c in statuses}
-    wanted = list(checks) + (CODECOV_CHECKS if include_codecov else [])
-    for c in wanted:
-        if c not in have:
-            statuses.append({"context": c,
-                             "integration_id": CODECOV_ID if c in CODECOV_CHECKS else ACTIONS_ID})
+def build_ruleset(existing, checks):
+    current = {c["context"]: c for c in
+               (next((r["parameters"]["required_status_checks"] for r in existing["rules"]
+                      if r["type"] == "required_status_checks"), []) if existing else [])}
+    statuses = [{"context": c,
+                 "integration_id": current.get(c, {}).get("integration_id", ACTIONS_ID)}
+                for c in checks]
     old = {r["type"]: r.get("parameters") or {} for r in (existing["rules"] if existing else [])}
     pr = {k: old.get("pull_request", {}).get(k, v) for k, v in PR_DEFAULTS.items()}
     pr["required_approving_review_count"] = PR_DEFAULTS["required_approving_review_count"]
@@ -420,9 +413,9 @@ def apply_pages(name, rtype, dry_run):
             run_call("PUT", path, {"build_type": "workflow"}, dry_run)
 
 
-def apply_repo(name, rtype, no_codecov, dry_run, fresh=False):
+def apply_repo(name, rtype, dry_run, fresh=False):
     """fresh=True means the repo was just created: skip reading current state."""
-    checks, codecov_ok = required_checks(name, rtype)
+    checks = required_checks(name, rtype)
     base = "repos/%s/%s" % (ORG, name)
     repo, existing = None, None
     if not fresh:
@@ -435,15 +428,10 @@ def apply_repo(name, rtype, no_codecov, dry_run, fresh=False):
         run_call("PATCH", base, wanted, dry_run)
     run_call("PUT", base + "/vulnerability-alerts", None, dry_run)
 
-    has_codecov = existing is not None and any(
-        c["context"] in CODECOV_CHECKS
-        for r in existing["rules"] if r["type"] == "required_status_checks"
-        for c in r["parameters"]["required_status_checks"])
-    include_codecov = codecov_ok and not no_codecov and (existing is None or has_codecov)
-    body = build_ruleset(existing, checks, include_codecov)
+    body = build_ruleset(existing, checks)
     if existing is None:
         run_call("POST", base + "/rulesets", body, dry_run)
-    elif [m for lvl, m in ruleset_findings(existing, checks, codecov_ok) if lvl == "drift"]:
+    elif [m for lvl, m in ruleset_findings(existing, checks) if lvl == "drift"]:
         run_call("PUT", "%s/rulesets/%s" % (base, existing["id"]), body, dry_run)
     else:
         print("ruleset already matches")
@@ -479,7 +467,7 @@ def cmd_apply(args):
                 continue
             print("error: " + msg, file=sys.stderr)
             return 2
-        apply_repo(name, rtype, args.no_codecov, args.dry_run)
+        apply_repo(name, rtype, args.dry_run)
     return 0
 
 
@@ -499,7 +487,7 @@ def cmd_new(args):
         if rc != 0:
             print("error: " + err.strip(), file=sys.stderr)
             return 2
-    apply_repo(args.name, args.type, args.no_codecov, args.dry_run, fresh=True)
+    apply_repo(args.name, args.type, args.dry_run, fresh=True)
     if not args.dry_run:
         check_repo_graph()
     return 0
@@ -525,12 +513,10 @@ def main():
     p.add_argument("repo", nargs="?")
     p.add_argument("--all", action="store_true")
     p.add_argument("--type", choices=sorted(TYPES))
-    p.add_argument("--no-codecov", action="store_true")
     p.add_argument("--dry-run", action="store_true")
     n = sub.add_parser("new", help="create a repo from a template and apply the settings")
     n.add_argument("name")
     n.add_argument("type")
-    n.add_argument("--no-codecov", action="store_true")
     n.add_argument("--private", action="store_true")
     n.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()

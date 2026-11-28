@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""Unit tests for the pure functions in repo-settings.py. Run: python3 -I scripts/test_repo_settings.py"""
+import importlib.util
+import os
+import unittest
+
+spec = importlib.util.spec_from_file_location(
+    "repo_settings", os.path.join(os.path.dirname(os.path.abspath(__file__)), "repo-settings.py"))
+rs = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(rs)
+
+CODECOV = [{"context": "codecov/patch", "integration_id": 254},
+           {"context": "codecov/project", "integration_id": 254}]
+
+
+def ruleset(checks):
+    return {
+        "id": 1,
+        "name": "main",
+        "target": "branch",
+        "enforcement": "active",
+        "bypass_actors": rs.BYPASS_ACTORS,
+        "conditions": rs.DEFAULT_CONDITIONS,
+        "rules": [{"type": t} for t in rs.SIMPLE_RULES] + [
+            {"type": "pull_request", "parameters": dict(rs.PR_DEFAULTS, allowed_merge_methods=["squash"])},
+            {"type": "required_status_checks", "parameters": {
+                "strict_required_status_checks_policy": True,
+                "do_not_enforce_on_create": False,
+                "required_status_checks": checks}},
+        ],
+    }
+
+
+def contexts(body):
+    sc = next(r for r in body["rules"] if r["type"] == "required_status_checks")
+    return sc["parameters"]["required_status_checks"]
+
+
+class RequiredChecks(unittest.TestCase):
+    def test_special_repo(self):
+        self.assertEqual(rs.required_checks(".github", "special"),
+                         ["actionlint", "lint", "agent-config", "test-scripts"])
+
+    def test_type(self):
+        self.assertEqual(rs.required_checks("any", "bun-library"), rs.TYPES["bun-library"]["checks"])
+
+
+class BuildRuleset(unittest.TestCase):
+    def test_drops_codecov_contexts(self):
+        checks = rs.TYPES["bun-library"]["checks"]
+        existing = ruleset([{"context": c, "integration_id": rs.ACTIONS_ID} for c in checks] + CODECOV)
+        self.assertEqual([c["context"] for c in contexts(rs.build_ruleset(existing, checks))], checks)
+
+    def test_keeps_existing_integration_id(self):
+        existing = ruleset([{"context": "lint", "integration_id": 99}])
+        self.assertEqual(contexts(rs.build_ruleset(existing, ["lint", "test"])),
+                         [{"context": "lint", "integration_id": 99},
+                          {"context": "test", "integration_id": rs.ACTIONS_ID}])
+
+    def test_new_ruleset(self):
+        body = rs.build_ruleset(None, ["lint"])
+        self.assertEqual(contexts(body), [{"context": "lint", "integration_id": rs.ACTIONS_ID}])
+        self.assertEqual(body["conditions"], rs.DEFAULT_CONDITIONS)
+
+
+class RulesetFindings(unittest.TestCase):
+    def test_codecov_context_is_drift(self):
+        checks = rs.TYPES["bun-library"]["checks"]
+        existing = ruleset([{"context": c, "integration_id": rs.ACTIONS_ID} for c in checks] + CODECOV)
+        self.assertIn(("drift", "extra required checks: codecov/patch, codecov/project"),
+                      rs.ruleset_findings(existing, checks))
+
+    def test_canonical_is_clean(self):
+        checks = rs.TYPES["bun-library"]["checks"]
+        existing = ruleset([{"context": c, "integration_id": rs.ACTIONS_ID} for c in checks])
+        self.assertEqual(rs.ruleset_findings(existing, checks), [])
+
+    def test_built_ruleset_has_no_drift(self):
+        checks = rs.TYPES["bun-library"]["checks"]
+        existing = ruleset(CODECOV)
+        body = rs.build_ruleset(existing, checks)
+        self.assertEqual([f for f in rs.ruleset_findings(body, checks) if f[0] == "drift"], [])
+
+
+if __name__ == "__main__":
+    unittest.main()
