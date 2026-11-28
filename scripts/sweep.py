@@ -12,6 +12,7 @@
   sweep.py badges [--apply]      open issues whose issue status doesn't match their card; --apply fixes them
   sweep.py types [--apply]       open issues on the board with no issue type that a form heading or marker
                                  identifies; --apply sets it
+  sweep.py assignees [--apply]   open issues whose assignee doesn't show whose turn it is; --apply fixes them
   sweep.py release REPO          latest tag, package version and npm dist-tags.latest
   sweep.py metrics [FILE]        time per stage and fix round trips from transitions.jsonl
 
@@ -40,11 +41,13 @@ COMMAND = re.compile(r"(?m)^\s*/(approve|go|park|revise)\b(.*)$")
 METRICS = os.path.expanduser("~/.local/state/flowscripter/transitions.jsonl")
 GH_TIMEOUT = 120
 REFS = re.compile(r"(?i)\brefs\s+(?:%s/([\w.-]+))?#(\d+)\b" % ORG)
-PR_FIELDS = "number,state,title,url,body,isDraft"
+PR_FIELDS = "number,state,title,url,body,isDraft,reviewRequests"
 # Board Status -> org issue status. Done is left to GitHub: closing an issue sets it, and the loop never
 # sets Done, Not planned or Duplicate, because those close the issue.
 BADGE = {"Backlog": "Backlog", "Spec": "Todo", "Plan": "Todo", "In Progress": "In progress",
          "Review": "In review", "Verification": "In review"}
+# Whose turn it is, by board Status. Spec and Plan are Nick's only while a docs PR has his review requested.
+TURN = {"Backlog": None, "In Progress": BOT, "Review": NICK, "Verification": NICK}
 TYPE_HINTS = [("<!-- flowscripter-ci-failure:", "Bug"), ("<!-- flowscripter-subissue:", "Task"),
               ("### What happened", "Bug"), ("### Done when", "Task"), ("### Acceptance criteria", "Change")]
 
@@ -181,7 +184,8 @@ def index_refs(prs):
     for p in prs:
         for ref in sorted(pr_refs(p["repo"], p.get("body"))):
             out[ref].append({"repo": p["repo"], "number": p["number"], "state": p["state"].upper(),
-                             "title": p["title"], "url": p["url"], "draft": p.get("isDraft", False)})
+                             "title": p["title"], "url": p["url"], "draft": p.get("isDraft", False),
+                             "nick_requested": any(r.get("login") == NICK for r in p.get("reviewRequests") or [])})
     return out
 
 
@@ -232,6 +236,28 @@ def badge_for(status):
     return BADGE.get(status)
 
 
+def assignee_for(status, open_pr=False):
+    """Who should be assigned: NICK, BOT or None. Returns "skip" for Done or a card not on the board."""
+    if status in ("Spec", "Plan"):
+        return NICK if open_pr else BOT
+    return TURN.get(status, "skip")
+
+
+def set_assignee(repo, number, current, want):
+    """Assign want and unassign the other of NICK and BOT. Anyone else assigned is left alone."""
+    path = "repos/%s/%s/issues/%s/assignees" % (ORG, repo, number)
+    if want and want not in current:
+        gh("api", "-X", "POST", path, "-f", "assignees[]=" + want)
+    drop = [a for a in (NICK, BOT) if a != want and a in current]
+    if drop:
+        gh("api", "-X", "DELETE", path, *sum((["-f", "assignees[]=" + a] for a in drop), []))
+
+
+def has_ready_pr(prs):
+    """An open, ready PR with Nick's review pending. GitHub clears the request when he submits a review."""
+    return any(p["state"] == "OPEN" and not p["draft"] and p.get("nick_requested") for p in prs)
+
+
 def issue_type_for(body):
     """Issue type implied by an issue form's headings or a bot marker, or None."""
     body = body or ""
@@ -241,7 +267,8 @@ def issue_type_for(body):
 BOARD_QUERY = """query($cursor: String) { organization(login: "%s") { projectV2(number: %d) {
   items(first: 100, after: $cursor) { pageInfo { hasNextPage endCursor } nodes {
     status: fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { name } }
-    content { ... on Issue { id number url state body repository { name } status { name } issueType { name } } } } } } } }""" % (ORG, PROJECT)
+    content { ... on Issue { id number url state body repository { name } status { name } issueType { name }
+      assignees(first: 20) { nodes { login } } } } } } } } }""" % (ORG, PROJECT)
 
 
 def board_issues():
@@ -254,7 +281,8 @@ def board_issues():
             if c.get("id"):
                 out.append({"id": c["id"], "repo": c["repository"]["name"], "number": c["number"], "url": c["url"],
                             "state": c["state"], "body": c.get("body"), "card": (n.get("status") or {}).get("name"),
-                            "badge": (c.get("status") or {}).get("name"), "type": (c.get("issueType") or {}).get("name")})
+                            "badge": (c.get("status") or {}).get("name"), "type": (c.get("issueType") or {}).get("name"),
+                            "assignees": [a["login"] for a in c["assignees"]["nodes"]]})
         if not items["pageInfo"]["hasNextPage"]:
             return out
         cursor = items["pageInfo"]["endCursor"]
@@ -295,26 +323,50 @@ def cmd_types(apply=False):
     return {"applied": apply, "changes": out}
 
 
+def cmd_assignees(apply=False):
+    issues = [i for i in board_issues() if i["state"] == "OPEN"]
+    refs = index_refs(sum((repo_prs(r) for r in sorted({i["repo"] for i in issues if i["card"] in ("Spec", "Plan")})), []))
+    out = []
+    for i in issues:
+        want = assignee_for(i["card"], has_ready_pr(refs.get((i["repo"], i["number"]), [])))
+        if want == "skip":
+            continue
+        ours = [a for a in i["assignees"] if a in (NICK, BOT)]
+        if ours == ([want] if want else []):
+            continue
+        if apply:
+            set_assignee(i["repo"], i["number"], i["assignees"], want)
+        out.append({"issue": "%s#%s" % (i["repo"], i["number"]), "card": i["card"], "from": ours, "to": want})
+    return {"applied": apply, "changes": out}
+
+
 def cmd_move(repo, number, to, by="sweep", reason=""):
     board = cmd_board()
     to = next((name for name in board["options"] if name.casefold() == to.casefold()), None) or \
         sys.exit("no Status option %r; options: %s" % (to, ", ".join(board["options"])))
     option = board["options"][to]
-    issue = gh_json("issue", "view", number, "-R", "%s/%s" % (ORG, repo), "--json", "id,url,state")
+    issue = gh_json("api", "graphql", "-f", "query=query { repository(owner: \"%s\", name: \"%s\") { issue(number: %d) "
+                    "{ id url state assignees(first: 20) { nodes { login } } } } }" % (ORG, repo, int(number)))["data"]["repository"]["issue"]
     card = next((c for c in board["cards"] if c["repo"] == repo and str(c["number"]) == str(number)), None)
     item = card["item_id"] if card else gh_json("project", "item-add", str(PROJECT), "--owner", ORG,
                                                    "--url", issue["url"], "--format", "json")["id"]
     gh("project", "item-edit", "--id", item, "--project-id", PROJECT_ID, "--field-id", board["status_field_id"],
        "--single-select-option-id", option)
     want = badge_for(to)
-    if want and issue["state"] == "OPEN":
-        set_badge(issue["id"], want, planning_statuses())
+    turn = None
+    if issue["state"] == "OPEN":
+        if want:
+            set_badge(issue["id"], want, planning_statuses())
+        open_pr = to in ("Spec", "Plan") and has_ready_pr(index_refs(repo_prs(repo)).get((repo, int(number)), []))
+        turn = assignee_for(to, open_pr)
+        if turn != "skip":
+            set_assignee(repo, number, [a["login"] for a in issue["assignees"]["nodes"]], turn)
     rec = {"ts": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "issue": "%s#%s" % (repo, number),
            "from": card["status"] if card else None, "to": to, "by": by, "reason": reason}
     os.makedirs(os.path.dirname(METRICS), exist_ok=True)
     with open(METRICS, "a") as f:
         f.write(json.dumps(rec) + "\n")
-    return dict(rec, badge=want)
+    return dict(rec, badge=want, assignee=turn)
 
 
 def cmd_board():
@@ -475,6 +527,8 @@ def main(argv):
         res = cmd_badges(bool(args))
     elif cmd == "types" and args in ([], ["--apply"]):
         res = cmd_types(bool(args))
+    elif cmd == "assignees" and args in ([], ["--apply"]):
+        res = cmd_assignees(bool(args))
     elif cmd == "release" and len(args) == 1:
         res = cmd_release(args[0])
     elif cmd == "metrics":

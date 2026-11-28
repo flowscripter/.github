@@ -34,6 +34,8 @@ Read the issue and every comment, every referencing PR (any state) and its revie
 
 If you hit a judgement call the issue, spec and plan don't answer, post ONE short question on the issue (with your recommended answer) and stop; report `ASKED NICK` so the main session moves the card to Review.
 
+If the change touches `.github/workflows/`, commit it on a local branch and don't push (the machine token can't). Post the branch, the change and why on the issue, and report `NICK TO PUSH` so the main session moves the card to Review.
+
 ## Report
 
 ```
@@ -41,4 +43,5 @@ IMPLEMENT <repo>#<n> (<ask>)
 PR: <url> <opened|updated>, CI <green|failing: step|pending>
 TESTS: <suite/typecheck/lint/format results, one line>
 ASKED NICK: <question url, or none>
+NICK TO PUSH: <branches and worktree paths, or none>
 ```
