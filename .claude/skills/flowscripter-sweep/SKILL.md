@@ -126,6 +126,10 @@ Read sub-issues with `gh api repos/flowscripter/<repo>/issues/<n>/sub_issues` an
 
 If Nick moved a card himself, respect the move: a card he put in `In Progress` with no open PR is ACTIONABLE `[pickup]`; a card he put in `Backlog` stays parked.
 
+## Idle security scan
+
+Only when this sweep has no other ACTIONABLE item, run `python3 -I /home/nick/projects/flowscripter/.github/scripts/security-audit.py next`. If it prints `<repo> <effort> <scan dir>`, report ACTIONABLE `<repo>: security scan at <effort> in <scan dir> [needs: security-scan]` and `IDLE: no`. If it prints `none: ...`, add nothing. Never scan in the sweep itself.
+
 ## Metrics
 
 `sweep.py move` appends one line per move to `~/.local/state/flowscripter/transitions.jsonl`:
@@ -160,7 +164,7 @@ Keep it under 30 lines, plain text, in this format:
 ```
 SWEEP <UTC time>
 ACTIONABLE:
-- <repo>#<n>: <one-line ask> [needs: pickup|spec|plan|split|fix|reply|cascade-bump|verify|decision|ci-fix]
+- <repo>#<n>: <one-line ask> [needs: pickup|spec|plan|split|fix|reply|cascade-bump|verify|decision|ci-fix|security-scan]
 MOVED THIS SWEEP:
 - <repo>#<n>: <from> -> <to> (<why>)
 DONE THIS SWEEP:

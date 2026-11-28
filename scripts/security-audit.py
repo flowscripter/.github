@@ -11,9 +11,23 @@
             issues as the machine account.
   ledger-add <repo> <CLAUDE-SECURITY-REVISION-*.json>
           - record a finished scan in security/scan-ledger.json.
+  due     - list repos needing a scan, and repos scanned locally but not yet
+            in the ledger.
+  prepare <repo>
+          - make a clean clone of the default branch to scan, under
+            ~/projects/flowscripter/worktrees/<repo>/security-scan, and print it.
+  run [repo...]
+          - for Nick: prepare and scan each due repo (or the named ones) in
+            an interactive Claude Code session, one at a time.
+  next    - for the sweep: print "<repo> <effort> <scan dir>" for the next repo
+            to scan, if the open monthly scan issue has a /approve or /go from
+            vectronic and fewer than DAILY_CAP scans were run today.
+  record  - ledger-add every local scan of a due repo that the ledger lacks.
 """
+import glob
 import json
 import os
+import re
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -22,6 +36,10 @@ ORG = "flowscripter"
 EXCLUDE = {"winget-pkgs"}
 MACHINE_ACCOUNT = "vectronic-claude"
 LEDGER = os.path.join(os.path.dirname(__file__), "..", "security", "scan-ledger.json")
+SCAN_ROOT = os.path.expanduser("~/projects/flowscripter/worktrees")
+DEFAULT_EFFORT = "medium"
+DAILY_CAP = 3
+RESCAN_TITLE = "security: monthly deep scan due"
 WANT = {
     "secret_scanning": "enabled",
     "secret_scanning_push_protection": "enabled",
@@ -50,8 +68,8 @@ def items(path):
 
 
 def repos():
-    out = gh("repo", "list", ORG, "--no-archived", "--limit", "200", "--json", "name").stdout
-    return sorted(r["name"] for r in json.loads(out) if r["name"] not in EXCLUDE)
+    out = gh("api", "--paginate", f"orgs/{ORG}/repos?per_page=100", "-q", ".[] | select(.archived | not) | .name").stdout
+    return sorted(r for r in out.split() if r not in EXCLUDE)
 
 
 def audit_repo(name):
@@ -103,6 +121,149 @@ def cmd_alerts():
         sys.exit(1)
 
 
+def scan_dir(repo):
+    return os.path.join(SCAN_ROOT, repo, "security-scan")
+
+
+def local_scans(repo):
+    """Revision records of scans run in the repo's scan dir, newest first."""
+    out = []
+    for f in glob.glob(os.path.join(scan_dir(repo), "CLAUDE-SECURITY-*", "CLAUDE-SECURITY-REVISION-*.json")):
+        with open(f) as fh:
+            j = json.load(fh)
+        out.append((j["generated_at"], j["revision"]["commit"], f))
+    return sorted(out, reverse=True)
+
+
+def load_ledger():
+    with open(LEDGER) as f:
+        return json.load(f)["repos"]
+
+
+def groups():
+    """Repos as (name, effort, note) in baseline, changed, current, deferred, plus HEAD shas."""
+    ledger = load_ledger()
+    baseline, changed, current, deferred, heads = [], [], [], [], {}
+    for r in repos():
+        e = ledger.get(r)
+        if e is not None and e["status"] == "deferred":
+            deferred.append((r, None, e.get("reason", "deferred")))
+            continue
+        heads[r] = gh("api", f"repos/{ORG}/{r}/commits/HEAD", "-q", ".sha", check=False).stdout.strip()
+        if e is None:
+            baseline.append((r, DEFAULT_EFFORT, "not in ledger"))
+        elif e["status"] == "unscanned":
+            baseline.append((r, e["effort"], "unscanned"))
+        elif heads[r] and heads[r] != e["commit"]:
+            changed.append((r, e["effort"], f"last scanned {e['scanned']}"))
+        else:
+            current.append((r, e["effort"], ""))
+    return baseline, changed, current, deferred, heads
+
+
+def due():
+    """(to_scan, scanned_locally): due repos split by whether a local scan of their HEAD exists."""
+    baseline, changed, _, _, heads = groups()
+    to_scan, local = [], []
+    for r, effort, note in baseline + changed:
+        hit = next((s for s in local_scans(r) if s[1] == heads[r]), None)
+        (local if hit else to_scan).append((r, effort, hit[2] if hit else note))
+    return to_scan, local
+
+
+def cmd_due():
+    to_scan, local = due()
+    for r, effort, note in to_scan:
+        print(f"scan    {r} {effort} ({note})")
+    for r, _, f in local:
+        print(f"record  {r} {f}")
+
+
+def cmd_prepare(repo):
+    d = scan_dir(repo)
+    if os.path.isdir(os.path.join(d, ".git")):
+        git = ["git", "-C", d]
+        subprocess.run([*git, "fetch", "--quiet", "origin"], check=True)
+        branch = subprocess.run([*git, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
+                                capture_output=True, text=True, check=True).stdout.strip()
+        subprocess.run([*git, "checkout", "--quiet", "--force", "-B", branch.split("/", 1)[1], branch], check=True)
+    else:
+        os.makedirs(os.path.dirname(d), exist_ok=True)
+        subprocess.run(["git", "clone", "--quiet", f"https://github.com/{ORG}/{repo}.git", d], check=True)
+    dirty = subprocess.run(["git", "-C", d, "status", "--porcelain"], capture_output=True, text=True).stdout
+    if dirty.strip():
+        sys.exit(f"{d} is not clean:\n{dirty}")
+    print(d)
+    return d
+
+
+def cmd_run(names):
+    to_scan, _ = due()
+    efforts = {r: e for r, e, _ in to_scan}
+    if names:
+        ledger = load_ledger()
+        efforts = {r: efforts.get(r, ledger.get(r, {}).get("effort", DEFAULT_EFFORT)) for r in names}
+    done = []
+    for i, (repo, effort) in enumerate(efforts.items()):
+        d = cmd_prepare(repo)
+        before = len(local_scans(repo))
+        print(f"\n== {repo} at {effort}. Exit Claude Code (/exit) when the scan has finished.")
+        subprocess.run(["claude", f"/claude-security scan the whole repo at {effort}. "
+                        "I accept the time and token cost. Do not propose patches."], cwd=d)
+        if len(local_scans(repo)) > before:
+            done.append(repo)
+        else:
+            print(f"no new scan report found for {repo}")
+        if i + 1 < len(efforts) and input("Check /usage. Scan the next repo? [y/N] ").strip().lower() != "y":
+            break
+    if done:
+        print(f"\nTell Claude: scan done on {', '.join(done)}")
+
+
+def rescan_issue():
+    out = gh("api", "--paginate", f"repos/{ORG}/.github/issues?state=open&creator={MACHINE_ACCOUNT}&per_page=100",
+             "-q", ".[] | [.number, .title] | @json").stdout
+    found = sorted(n for n, t in map(json.loads, out.splitlines()) if t.startswith(RESCAN_TITLE))
+    return found[-1] if found else None
+
+
+def approved(number):
+    """True when the newest /approve, /go or /park line from vectronic on the issue is not /park."""
+    out = gh("api", "--paginate", f"repos/{ORG}/.github/issues/{number}/comments",
+             "-q", '.[] | select(.user.login == "vectronic") | .body').stdout
+    cmds = re.findall(r"^(/approve|/go|/park)\b", out, re.M)
+    return bool(cmds) and cmds[-1] != "/park"
+
+
+def cmd_next():
+    n = rescan_issue()
+    if n is None:
+        print("none: no open monthly scan issue")
+        return
+    if not approved(n):
+        print(f"none: .github#{n} has no /approve or /go from vectronic")
+        return
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    ran = sum(1 for d in glob.glob(os.path.join(SCAN_ROOT, "*", "security-scan"))
+              for s in local_scans(os.path.basename(os.path.dirname(d))) if s[0].startswith(today))
+    if ran >= DAILY_CAP:
+        print(f"none: {ran} scans already run today (cap {DAILY_CAP})")
+        return
+    to_scan, _ = due()
+    if not to_scan:
+        print(f"none: every due repo is scanned; record them and close .github#{n}")
+        return
+    r, effort, _ = to_scan[0]
+    print(f"{r} {effort} {scan_dir(r)}")
+
+
+def cmd_record():
+    _, local = due()
+    for r, _, f in local:
+        print(f"{r}: ", end="")
+        cmd_ledger_add(r, f)
+
+
 def cmd_rescan():
     now = datetime.now(timezone.utc)
     month = now.strftime("%Y-%m")
@@ -112,45 +273,36 @@ def cmd_rescan():
     if json.loads(existing):
         print(f"issue for {month} already exists")
         return
-    with open(LEDGER) as f:
-        ledger = json.load(f)["repos"]
-    baseline, changed, current, deferred = [], [], [], []
-    for r in repos():
-        e = ledger.get(r)
-        if e is None:
-            baseline.append(f"{r} (not in ledger, choose an effort)")
-        elif e["status"] == "deferred":
-            deferred.append(f"{r} ({e.get('reason', 'deferred')})")
-        elif e["status"] == "unscanned":
-            baseline.append(f"{r} ({e['effort']})")
-        else:
-            head = gh("api", f"repos/{ORG}/{r}/commits/HEAD", "-q", ".sha", check=False).stdout.strip()
-            if head and head != e["commit"]:
-                changed.append(f"{r} ({e['effort']}, last scanned {e['scanned']})")
-            else:
-                current.append(r)
+    baseline, changed, current, deferred, _ = groups()
 
-    def section(title, rows):
-        return f"**{title}**\n\n" + ("\n".join(f"- {x}" for x in rows) if rows else "- none") + "\n\n"
+    def section(title, rows, fmt):
+        return f"**{title}**\n\n" + ("\n".join(f"- {fmt(*x)}" for x in rows) if rows else "- none") + "\n\n"
 
-    listing = (section("Needs baseline", baseline) + section("Changed since last scan", changed)
-               + section("Up to date", current) + section("Deferred", deferred))
+    listing = (section("Needs baseline", baseline, lambda r, e, n: f"{r} ({e}, {n})")
+               + section("Changed since last scan", changed, lambda r, e, n: f"{r} ({e}, {n})")
+               + section("Up to date", current, lambda r, e, n: r)
+               + section("Deferred", deferred, lambda r, e, n: f"{r} ({n})"))
     body = (
         f"Monthly deep security scan is due for {month}.\n\n"
         "Repos grouped by scan state (security/scan-ledger.json):\n\n"
         f"{listing}"
         "## What To Do\n\n"
-        "Comment on this issue to approve it, then for each repo under **Needs baseline** or **Changed since last scan**, one repo at a time:\n\n"
-        "1. In a terminal: `cd ~/projects/flowscripter/<repo> && git checkout main && git pull`. The tree must be clean, or the scan is tagged dirty.\n"
-        "2. Start Claude Code in that directory. Dynamic workflows must be on in `/config`.\n"
-        "3. Run `/claude-security scan the whole repo at <effort>`, using the effort shown next to the repo (`medium` or `high`). Decline any offer to propose patches.\n"
-        "4. Check `/usage` before starting the next repo.\n"
-        "5. Tell Claude `scan done on <repo>`. It reads `CLAUDE-SECURITY-RESULTS.md`, records the scan in `security/scan-ledger.json` with `python3 scripts/security-audit.py ledger-add <repo> <REVISION json>` in a PR, and proposes issues for new findings. Serious findings go to a private security advisory, not a public issue.\n\n"
-        "Do not commit the `CLAUDE-SECURITY-*` directory. Repos under **Deferred** are skipped. Findings already accepted are listed in the memory file `reference_security_findings.md`.\n\n"
+        "Each repo is scanned with the `claude-security` plugin on a clean clone of its default branch "
+        "(`python3 scripts/security-audit.py prepare <repo>`), at the effort shown. Either or both of:\n\n"
+        f"- **Idle sweeps:** comment `/approve` on this issue. When a sweep has nothing else to do, the main "
+        f"session scans the next due repo, at most {DAILY_CAP} a day, so the month's scans spread over a few days. "
+        "`/park` stops it.\n"
+        "- **Yourself:** run `python3 scripts/security-audit.py run` in the `.github` checkout. It scans each due "
+        "repo in its own Claude Code session (dynamic workflows must be on in `/config`) and asks before the next "
+        "one, so you can check `/usage`.\n\n"
+        "Either way, Claude then runs `security-audit.py record` to update the ledger in one PR, and proposes "
+        "issues for new findings. Serious findings go to a private security advisory, not a public issue.\n\n"
+        "Do not commit `CLAUDE-SECURITY-*` directories. Repos under **Deferred** are skipped. Findings already "
+        "accepted are listed in the memory file `reference_security_findings.md`.\n\n"
         f"{marker}\n<!-- flowscripter-agent:v1 -->\n"
     )
     gh("issue", "create", "-R", f"{ORG}/.github", "--title",
-       f"security: monthly deep scan due {month}", "--body", body)
+       f"{RESCAN_TITLE} {month}", "--body", body)
 
 
 def cmd_ledger_add(repo, revision_file):
@@ -184,5 +336,15 @@ if __name__ == "__main__":
         cmd_rescan()
     elif args[:1] == ["ledger-add"] and len(args) == 3:
         cmd_ledger_add(args[1], args[2])
+    elif args[:1] == ["due"] and len(args) == 1:
+        cmd_due()
+    elif args[:1] == ["prepare"] and len(args) == 2:
+        cmd_prepare(args[1])
+    elif args[:1] == ["run"]:
+        cmd_run(args[1:])
+    elif args[:1] == ["next"] and len(args) == 1:
+        cmd_next()
+    elif args[:1] == ["record"] and len(args) == 1:
+        cmd_record()
     else:
         sys.exit(__doc__)
