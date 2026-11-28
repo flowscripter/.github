@@ -80,5 +80,5 @@ The release workflow builds the native library for each platform and attaches it
 
 ## Special Repos
 
-- **`.github`:** the shared workflows (`.github/workflows/`) and composite actions (`actions/`), workflow templates (`workflow-templates/`), the org issue forms (`.github/ISSUE_TEMPLATE/`), scripts and hooks (`scripts/`), and the org docs and ADRs (`docs/`). It has no generated docs, so it keeps its own ADRs and cross-cutting changes in `docs/`, not `design/`. Its agent skills are in `.claude/skills/`.
+- **`.github`:** the shared workflows (`.github/workflows/`) and composite actions (`actions/`), the org issue forms (`.github/ISSUE_TEMPLATE/`), scripts and hooks (`scripts/`), and the org docs and ADRs (`docs/`). It has no generated docs, so it keeps its own ADRs and cross-cutting changes in `docs/`, not `design/`. Its agent skills are in `.claude/skills/`.
 - **`homebrew-tap`:** Homebrew formulas, updated directly by the bun-executable release workflow.

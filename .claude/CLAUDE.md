@@ -4,13 +4,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository Purpose
 
-This is the `flowscripter/.github` shared repository. It provides reusable GitHub Actions composite actions and workflow templates consumed across all Flowscripter organization repositories via `uses: flowscripter/.github/actions/<name>@v1` and `workflow_call`.
+This is the `flowscripter/.github` shared repository. It provides reusable GitHub Actions composite actions and reusable workflows consumed across all Flowscripter organization repositories via `uses: flowscripter/.github/actions/<name>@v1` and `workflow_call`.
 
 ## Structure
 
 - `actions/` - Composite actions (referenced by workflows in consumer repos)
-- `.github/workflows/` - Reusable workflows (triggered via `workflow_call` from consumer repos)
-- `workflow-templates/` - Starter templates copied into new repos; paired `.yml` + `.properties.json` files
+- `.github/workflows/` - Reusable workflows (triggered via `workflow_call` from consumer repos). The callers in each repo come from its `template-*` repo, which is the only source for a new repo's workflows; there are no org workflow templates.
 - `.github/ISSUE_TEMPLATE/` - Issue templates
 
 ## Project Types Supported
