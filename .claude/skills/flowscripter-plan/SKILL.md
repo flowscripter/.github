@@ -30,8 +30,9 @@ Only when the plan PR is merged. For each work package, in order:
 
 1. Skip it if a sub-issue for it already exists (search the target repo for `<!-- flowscripter-subissue:<home repo>#<n>/<package id> -->`).
 2. Create the issue in the target repo: title `<type>: <package summary>`, body with the package text, `Part of flowscripter/<home repo>#<n>`, links to spec and plan, then `<!-- flowscripter-subissue:<home repo>#<n>/<package id> -->` and `<!-- flowscripter-agent:v1 -->`.
-3. Link it as a sub-issue of the parent (`gh api -X POST repos/flowscripter/<home repo>/issues/<n>/sub_issues -F sub_issue_id=<issue id>`), and add a blocked-by link for each `Blocked by:` package (`gh api -X POST repos/flowscripter/<repo>/issues/<m>/dependencies/blocked_by -F issue_id=<blocking issue id>`).
-4. Add it to the board in `Backlog`.
+3. Set its type: `gh api -X PATCH repos/flowscripter/<repo>/issues/<m> -f type=Task`.
+4. Link it as a sub-issue of the parent (`gh api -X POST repos/flowscripter/<home repo>/issues/<n>/sub_issues -F sub_issue_id=<issue id>`), and add a blocked-by link for each `Blocked by:` package (`gh api -X POST repos/flowscripter/<repo>/issues/<m>/dependencies/blocked_by -F issue_id=<blocking issue id>`).
+5. Add it to the board in `Backlog` with `sweep.py move <repo> <m> Backlog --by main --reason split`.
 
 Then update the pinned comment with the sub-issue list. Sub-issues carrying the `flowscripter-subissue` marker inherit the parent's approval: the sweep treats them as Nick's, not as bot proposals.
 
