@@ -42,6 +42,8 @@ METRICS = os.path.expanduser("~/.local/state/flowscripter/transitions.jsonl")
 GH_TIMEOUT = 120
 REFS = re.compile(r"(?i)\brefs\s+(?:%s/([\w.-]+))?#(\d+)\b" % ORG)
 PR_FIELDS = "number,state,title,url,body,isDraft,reviewRequests"
+# gh search prs has no reviewRequests field, so search results get it from gh pr view.
+SEARCH_PR_FIELDS = "repository,number,state,title,url,body,isDraft"
 # Board Status -> org issue status. Done is left to GitHub: closing an issue sets it, and the loop never
 # sets Done, Not planned or Duplicate, because those close the issue.
 BADGE = {"Backlog": "Backlog", "Spec": "Todo", "Plan": "Todo", "In Progress": "In progress",
@@ -407,12 +409,17 @@ def referencing_prs(repo, number):
 
     Uses two search calls, so callers that look up many issues use repo_prs and index_refs instead.
     """
-    found = [dict(p, repo=p["repository"]["name"]) for p in
-             gh_json("search", "prs", "--owner", ORG, "%s#%s" % (repo, number), "--json",
-                     "repository," + PR_FIELDS, "--limit", "100") or []]
-    found += [dict(p, repo=repo) for p in
-              gh_json("pr", "list", "-R", "%s/%s" % (ORG, repo), "--state", "all", "--search", "#%s" % number,
-                      "--json", PR_FIELDS, "--limit", "100") or []]
+    found = [dict(p, repo=repo) for p in
+             gh_json("pr", "list", "-R", "%s/%s" % (ORG, repo), "--state", "all", "--search", "#%s" % number,
+                     "--json", PR_FIELDS, "--limit", "100") or []]
+    listed = {(p["repo"], p["number"]) for p in found}
+    for p in gh_json("search", "prs", "--owner", ORG, "%s#%s" % (repo, number), "--json", SEARCH_PR_FIELDS,
+                     "--limit", "100") or []:
+        p = dict(p, repo=p["repository"]["name"])
+        if (p["repo"], p["number"]) not in listed and (repo, int(number)) in pr_refs(p["repo"], p.get("body")):
+            p.update(gh_json("pr", "view", str(p["number"]), "-R", "%s/%s" % (ORG, p["repo"]),
+                             "--json", "reviewRequests") or {})
+            found.append(p)
     out, seen = [], set()
     for p in index_refs(found).get((repo, int(number)), []):
         if (p["repo"], p["number"]) not in seen:

@@ -178,6 +178,38 @@ class Gh(unittest.TestCase):
             sweep.subprocess.run = real
 
 
+class ReferencingPrs(unittest.TestCase):
+    def test_fields_per_command(self):
+        nick = [{"login": "vectronic"}]
+        calls = []
+
+        def fake(*args):
+            calls.append(args)
+            fields = args[args.index("--json") + 1].split(",")
+            if args[:2] == ("pr", "list"):
+                return [dict(pr("cli", 10, "Refs #3"), reviewRequests=nick)]
+            if args[:2] == ("search", "prs"):
+                return [dict(pr("cli", 10, "Refs #3"), repository={"name": "cli"}),
+                        dict(pr("api", 7, "Refs flowscripter/cli#3"), repository={"name": "api"}),
+                        dict(pr("api", 8, "Refs #3"), repository={"name": "api"})]
+            if args[:2] == ("pr", "view"):
+                self.assertEqual(fields, ["reviewRequests"])
+                return {"reviewRequests": nick}
+        real = sweep.gh_json
+        sweep.gh_json = fake
+        try:
+            prs = sweep.referencing_prs("cli", 3)
+        finally:
+            sweep.gh_json = real
+        search = next(a for a in calls if a[:2] == ("search", "prs"))
+        self.assertNotIn("reviewRequests", search[search.index("--json") + 1].split(","))
+        listing = next(a for a in calls if a[:2] == ("pr", "list"))
+        self.assertIn("reviewRequests", listing[listing.index("--json") + 1].split(","))
+        self.assertEqual([a[2] for a in calls if a[:2] == ("pr", "view")], ["7"])
+        self.assertEqual([(p["repo"], p["number"], p["nick_requested"]) for p in prs],
+                         [("cli", 10, True), ("api", 7, True)])
+
+
 class Badge(unittest.TestCase):
     def test_mapping(self):
         self.assertEqual(sweep.badge_for("Backlog"), "Backlog")
