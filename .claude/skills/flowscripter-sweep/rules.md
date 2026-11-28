@@ -65,7 +65,8 @@ Planning happens in the main session, with Nick, one ticket at a time. Subagents
 
 ## Security
 
-- Scans use the `claude-security` plugin, run on the main session's model, and are triggered only by Nick. The sweep never scans and never opens security issues.
+- Scans use the `claude-security` plugin, run on the main session's model, and are triggered only by Nick: by running `security-audit.py run` himself, or by a `/approve` or `/go` on the open monthly `security: monthly deep scan due` issue, after which the main session scans one repo per `[security-scan]` item (`security-audit.py next` gates it: approval, at most 3 scans a UTC day, idle sweeps only). A later `/park` on that issue stops it. The sweep itself never scans and never opens security issues.
+- Always scan the clean clone that `security-audit.py prepare <repo>` makes under `~/projects/flowscripter/worktrees/<repo>/security-scan`, never Nick's working copy.
 - Findings become issues only through Nick.
 - In public places, say what is wrong and where at a high level. Exploit steps, payloads, credential values and per-repo finding counts stay local.
 - Scan report directories (`CLAUDE-SECURITY-*`) are gitignored and never committed.
