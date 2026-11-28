@@ -1,5 +1,6 @@
 name: Change
 description: A feature or change, possibly across several repos. Small fixes can use Bug report or Task.
+type: Change
 body:
   - type: textarea
     id: what

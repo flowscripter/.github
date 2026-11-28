@@ -1,5 +1,6 @@
 name: Bug
 description: Something behaves differently from what it should. Fixed on the short route, without a spec or plan.
+type: Bug
 labels: [bug]
 body:
   - type: textarea
