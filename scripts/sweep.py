@@ -35,6 +35,7 @@ NICK = "vectronic"
 BOT = "vectronic-claude"
 TRUSTED = {NICK, BOT}
 MARKER = "<!-- flowscripter-agent:v1 -->"
+FOR_NICK = "**For Nick:**"
 SUBISSUE = re.compile(r"<!-- flowscripter-subissue:([^ ]+) -->")
 BOT_ERA = "2026-10-01T00:00:00Z"
 COMMAND = re.compile(r"(?m)^\s*/(approve|go|park|revise)\b(.*)$")
@@ -117,6 +118,8 @@ def summarize(comments):
                and "Decided with Nick in session" in (newest_ours.get("body") or "")
                and newest_ours["at"] > last_nick)
     newest_nick = max(nicks, key=lambda c: c["at"], default=None)
+    for_nick = (newest_ours is not None and newest_ours["author"] == BOT
+                and FOR_NICK in (newest_ours.get("body") or "") and newest_ours["at"] > last_nick)
     return {
         "bot_commented": bool(ours),
         "last_ours": last_ours or None,
@@ -126,6 +129,7 @@ def summarize(comments):
         "commands": commands,
         "latest_command": commands[-1]["command"] if commands else None,
         "decided_in_session": decided,
+        "for_nick": for_nick,
         "nick_review": nick_review(comments),
         "untrusted_authors": sorted({c["author"] for c in comments if c["author"] not in TRUSTED}),
     }
@@ -172,6 +176,8 @@ def transition(card, issue, facts):
         cmd = facts["latest_command"]
         return {"to": "In Progress", "report": "fix" if status == "Verification" else (cmd or "fix"),
                 "reason": "Nick has the last word" + (" (/%s)" % cmd if cmd else "")}
+    if status in ("Review", "Verification") and not facts["for_nick"]:
+        return {"to": None, "report": "for-nick", "reason": "waiting on Nick, but our newest comment has no For Nick line"}
     return None
 
 
