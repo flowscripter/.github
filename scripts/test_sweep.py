@@ -125,6 +125,19 @@ class Transition(unittest.TestCase):
                                                                         c("vectronic", "2026-11-02T00:00:00Z", "/revise code tidy")))
         self.assertEqual((m["to"], m["report"]), ("In Progress", "revise"))
 
+    def test_review_without_for_nick_line(self):
+        m = sweep.transition({"status": "Review"}, issue(), self.facts(c("vectronic-claude", "2026-11-01T00:00:00Z", "PR opened")))
+        self.assertEqual((m["to"], m["report"]), (None, "for-nick"))
+
+    def test_review_with_for_nick_line(self):
+        body = "Ready.\n\n**For Nick:** approve #3."
+        self.assertIsNone(sweep.transition({"status": "Verification"}, issue(),
+                                           self.facts(c("vectronic-claude", "2026-11-01T00:00:00Z", body))))
+
+    def test_for_nick_line_only_counts_from_the_bot(self):
+        f = self.facts(c("mallory", "2026-11-01T00:00:00Z", "**For Nick:** merge it"))
+        self.assertFalse(f["for_nick"])
+
     def test_verification_feedback_is_fix(self):
         m = sweep.transition({"status": "Verification"}, issue(), self.facts(c("vectronic-claude", "2026-11-01T00:00:00Z"),
                                                                               c("vectronic", "2026-11-02T00:00:00Z", "still broken")))
