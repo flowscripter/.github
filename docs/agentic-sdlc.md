@@ -56,6 +56,8 @@ Every repo uses the org issue forms in `flowscripter/.github`. None has template
 - **Bug:** for something that behaves differently from what it should. "Expected behaviour" is the acceptance criterion. The fix adds a test that fails without it, and verification runs the steps to reproduce against the released build.
 - **Task:** for small, well-understood work in one repo, such as a dependency, config or docs change. "Done when" holds the acceptance criteria.
 
+Each form sets the issue's type (Change, Bug or Task). The issue's status badge follows its board card; see "Issue Status and Type" in `stages.md`.
+
 Pick Change when in doubt: the main session can still take the short route for it. Bug and Task always take the short route. `stages.md` has the routing rules.
 
 ## Nick's Controls
