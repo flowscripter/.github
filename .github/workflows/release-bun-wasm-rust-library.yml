@@ -2,8 +2,6 @@ name: release-bun-wasm-rust-library
 on:
   workflow_call:
     secrets:
-      CODECOV_TOKEN:
-        required: false # if not provided codecov will not be run
       PUSH_TO_MAIN_TOKEN:
         required: true
 jobs:
@@ -31,11 +29,14 @@ jobs:
     needs: changes
     if: needs.changes.outputs.docs-only != 'true'
     runs-on: ubuntu-latest
+    outputs:
+      coverage-total: ${{ steps.check.outputs.coverage-total }}
     steps:
       - name: Check Bun and Rust (WASM) Source
+        id: check
         uses: flowscripter/.github/actions/check-bun-wasm-rust-source@v1
         with:
-          codecov-token: ${{ secrets.CODECOV_TOKEN }}
+          coverage-gate: false
   test:
     needs: changes
     if: needs.changes.outputs.docs-only != 'true'
@@ -156,3 +157,23 @@ jobs:
         if: steps.release.outputs.tag != ''
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
+  badges:
+    runs-on: ubuntu-latest
+    needs:
+      - release
+      - check
+    if: needs.release.outputs.tag != ''
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Publish badges
+        uses: flowscripter/.github/actions/publish-badges@v1
+        with:
+          token: ${{ secrets.PUSH_TO_MAIN_TOKEN }}
+          version: ${{ needs.release.outputs.tag }}
+          coverage: ${{ needs.check.outputs.coverage-total }}
+          docs-url: https://flowscripter.github.io/${{ github.event.repository.name }}/
