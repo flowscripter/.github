@@ -1,13 +1,6 @@
 {
   "org": "flowscripter",
   "github_actions_integration_id": 15368,
-  "codecov": {
-    "integration_id": 254,
-    "checks": [
-      "codecov/patch",
-      "codecov/project"
-    ]
-  },
   "ignore": {
     "winget-pkgs": "fork of microsoft/winget-pkgs"
   },
@@ -21,8 +14,7 @@
         "lint",
         "agent-config",
         "test-scripts"
-      ],
-      "codecov": false
+      ]
     }
   },
   "types": {

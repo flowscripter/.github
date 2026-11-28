@@ -83,7 +83,7 @@ The type of an existing repo is inferred from the `validate-*-pr` workflow it ca
 * bun-rust-library
 * bun-wasm-rust-library.
 
-The codecov checks are optional.
+`apply` sets the required checks to exactly that list and removes any others, and `audit` reports any other required check as drift.
 
 #### Scheduled Audit
 
@@ -91,9 +91,9 @@ The codecov checks are optional.
 
 ```bash
 python3 scripts/repo-settings.py audit [--repo NAME] [--json]
-python3 scripts/repo-settings.py apply REPO [--type TYPE] [--no-codecov] [--dry-run]
+python3 scripts/repo-settings.py apply REPO [--type TYPE] [--dry-run]
 python3 scripts/repo-settings.py apply --all [--dry-run]
-python3 scripts/repo-settings.py new NAME TYPE [--no-codecov] [--private] [--dry-run]
+python3 scripts/repo-settings.py new NAME TYPE [--private] [--dry-run]
 ```
 
 `audit` is read-only and exits 1 when anything has drifted. It also reports workflows disabled by inactivity. 
