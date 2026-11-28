@@ -6,6 +6,12 @@
   sweep.py thread REPO NUMBER    an issue and every PR referencing it, with comments.
                                  Text from untrusted authors is replaced by author, link and length.
   sweep.py transitions           deterministic board moves (see docs/stages.md)
+  sweep.py move REPO NUMBER STATUS [--by sweep|main] [--reason TEXT]
+                                 add the issue to the board if needed, set its Status and its issue status,
+                                 and append the move to transitions.jsonl
+  sweep.py badges [--apply]      open issues whose issue status doesn't match their card; --apply fixes them
+  sweep.py types [--apply]       open issues on the board with no issue type that a form heading or marker
+                                 identifies; --apply sets it
   sweep.py release REPO          latest tag, package version and npm dist-tags.latest
   sweep.py metrics [FILE]        time per stage and fix round trips from transitions.jsonl
 
@@ -35,6 +41,12 @@ METRICS = os.path.expanduser("~/.local/state/flowscripter/transitions.jsonl")
 GH_TIMEOUT = 120
 REFS = re.compile(r"(?i)\brefs\s+(?:%s/([\w.-]+))?#(\d+)\b" % ORG)
 PR_FIELDS = "number,state,title,url,body,isDraft"
+# Board Status -> org issue status. Done is left to GitHub: closing an issue sets it, and the loop never
+# sets Done, Not planned or Duplicate, because those close the issue.
+BADGE = {"Backlog": "Backlog", "Spec": "Todo", "Plan": "Todo", "In Progress": "In progress",
+         "Review": "In review", "Verification": "In review"}
+TYPE_HINTS = [("<!-- flowscripter-ci-failure:", "Bug"), ("<!-- flowscripter-subissue:", "Task"),
+              ("### What happened", "Bug"), ("### Done when", "Task"), ("### Acceptance criteria", "Change")]
 
 
 def gh(*args):
@@ -216,6 +228,95 @@ def cmd_scope(days=45):
     return sorted(out, key=lambda r: r["name"])
 
 
+def badge_for(status):
+    return BADGE.get(status)
+
+
+def issue_type_for(body):
+    """Issue type implied by an issue form's headings or a bot marker, or None."""
+    body = body or ""
+    return next((t for hint, t in TYPE_HINTS if hint in body), None)
+
+
+BOARD_QUERY = """query($cursor: String) { organization(login: "%s") { projectV2(number: %d) {
+  items(first: 100, after: $cursor) { pageInfo { hasNextPage endCursor } nodes {
+    status: fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { name } }
+    content { ... on Issue { id number url state body repository { name } status { name } issueType { name } } } } } } } }""" % (ORG, PROJECT)
+
+
+def board_issues():
+    out, cursor = [], None
+    while True:
+        args = ["api", "graphql", "-f", "query=" + BOARD_QUERY] + (["-f", "cursor=" + cursor] if cursor else [])
+        items = gh_json(*args)["data"]["organization"]["projectV2"]["items"]
+        for n in items["nodes"]:
+            c = n.get("content") or {}
+            if c.get("id"):
+                out.append({"id": c["id"], "repo": c["repository"]["name"], "number": c["number"], "url": c["url"],
+                            "state": c["state"], "body": c.get("body"), "card": (n.get("status") or {}).get("name"),
+                            "badge": (c.get("status") or {}).get("name"), "type": (c.get("issueType") or {}).get("name")})
+        if not items["pageInfo"]["hasNextPage"]:
+            return out
+        cursor = items["pageInfo"]["endCursor"]
+
+
+def planning_statuses():
+    q = 'query { organization(login: "%s") { planningStatuses(first: 20) { nodes { id name } } } }' % ORG
+    return {s["name"]: s["id"] for s in gh_json("api", "graphql", "-f", "query=" + q)["data"]["organization"]["planningStatuses"]["nodes"]}
+
+
+def set_badge(issue_id, name, statuses):
+    q = "mutation($i: ID!, $s: ID!) { setIssueStatus(input: {issueId: $i, statusId: $s}) { clientMutationId } }"
+    gh("api", "graphql", "-f", "query=" + q, "-f", "i=" + issue_id, "-f", "s=" + statuses[name])
+
+
+def cmd_badges(apply=False):
+    statuses = planning_statuses() if apply else None
+    out = []
+    for i in board_issues():
+        want = badge_for(i["card"])
+        if i["state"] != "OPEN" or not want or i["badge"] == want:
+            continue
+        if apply:
+            set_badge(i["id"], want, statuses)
+        out.append({"issue": "%s#%s" % (i["repo"], i["number"]), "card": i["card"], "from": i["badge"], "to": want})
+    return {"applied": apply, "changes": out}
+
+
+def cmd_types(apply=False):
+    out = []
+    for i in board_issues():
+        want = issue_type_for(i["body"])
+        if i["state"] != "OPEN" or i["type"] or not want:
+            continue
+        if apply:
+            gh("api", "-X", "PATCH", "repos/%s/%s/issues/%s" % (ORG, i["repo"], i["number"]), "-f", "type=" + want)
+        out.append({"issue": "%s#%s" % (i["repo"], i["number"]), "to": want})
+    return {"applied": apply, "changes": out}
+
+
+def cmd_move(repo, number, to, by="sweep", reason=""):
+    board = cmd_board()
+    to = next((name for name in board["options"] if name.casefold() == to.casefold()), None) or \
+        sys.exit("no Status option %r; options: %s" % (to, ", ".join(board["options"])))
+    option = board["options"][to]
+    issue = gh_json("issue", "view", number, "-R", "%s/%s" % (ORG, repo), "--json", "id,url,state")
+    card = next((c for c in board["cards"] if c["repo"] == repo and str(c["number"]) == str(number)), None)
+    item = card["item_id"] if card else gh_json("project", "item-add", str(PROJECT), "--owner", ORG,
+                                                   "--url", issue["url"], "--format", "json")["id"]
+    gh("project", "item-edit", "--id", item, "--project-id", PROJECT_ID, "--field-id", board["status_field_id"],
+       "--single-select-option-id", option)
+    want = badge_for(to)
+    if want and issue["state"] == "OPEN":
+        set_badge(issue["id"], want, planning_statuses())
+    rec = {"ts": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "issue": "%s#%s" % (repo, number),
+           "from": card["status"] if card else None, "to": to, "by": by, "reason": reason}
+    os.makedirs(os.path.dirname(METRICS), exist_ok=True)
+    with open(METRICS, "a") as f:
+        f.write(json.dumps(rec) + "\n")
+    return dict(rec, badge=want)
+
+
 def cmd_board():
     fields = gh_json("project", "field-list", str(PROJECT), "--owner", ORG, "--format", "json")["fields"]
     status = next(f for f in fields if f["name"] == "Status")
@@ -364,6 +465,16 @@ def main(argv):
         res = cmd_thread(*args)
     elif cmd == "transitions":
         res = cmd_transitions()
+    elif cmd == "move" and len(args) in (3, 5, 7):
+        opts = dict(zip(args[3::2], args[4::2]))
+        if set(opts) - {"--by", "--reason"}:
+            print(__doc__)
+            return 2
+        res = cmd_move(*args[:3], by=opts.get("--by", "sweep"), reason=opts.get("--reason", ""))
+    elif cmd == "badges" and args in ([], ["--apply"]):
+        res = cmd_badges(bool(args))
+    elif cmd == "types" and args in ([], ["--apply"]):
+        res = cmd_types(bool(args))
     elif cmd == "release" and len(args) == 1:
         res = cmd_release(args[0])
     elif cmd == "metrics":

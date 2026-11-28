@@ -178,6 +178,34 @@ class Gh(unittest.TestCase):
             sweep.subprocess.run = real
 
 
+class Badge(unittest.TestCase):
+    def test_mapping(self):
+        self.assertEqual(sweep.badge_for("Backlog"), "Backlog")
+        self.assertEqual(sweep.badge_for("Spec"), "Todo")
+        self.assertEqual(sweep.badge_for("Plan"), "Todo")
+        self.assertEqual(sweep.badge_for("In Progress"), "In progress")
+        self.assertEqual(sweep.badge_for("Review"), "In review")
+        self.assertEqual(sweep.badge_for("Verification"), "In review")
+
+    def test_never_sets_a_closing_status(self):
+        self.assertIsNone(sweep.badge_for("Done"))
+        self.assertIsNone(sweep.badge_for(None))
+        self.assertFalse({"Done", "Not planned", "Duplicate"} & set(sweep.BADGE.values()))
+
+
+class IssueType(unittest.TestCase):
+    def test_forms_and_markers(self):
+        self.assertEqual(sweep.issue_type_for("### What happened\nx\n### Expected behaviour"), "Bug")
+        self.assertEqual(sweep.issue_type_for("### What\nx\n### Done when\n1. y"), "Task")
+        self.assertEqual(sweep.issue_type_for("### What\nx\n### Acceptance criteria\n1. y"), "Change")
+        self.assertEqual(sweep.issue_type_for("x <!-- flowscripter-ci-failure:r/w -->"), "Bug")
+        self.assertEqual(sweep.issue_type_for("pkg\n### Acceptance criteria\n<!-- flowscripter-subissue:r#1/a -->"), "Task")
+
+    def test_unknown(self):
+        self.assertIsNone(sweep.issue_type_for("free text"))
+        self.assertIsNone(sweep.issue_type_for(None))
+
+
 class Metrics(unittest.TestCase):
     def test_stage_time_and_round_trips(self):
         rows = [

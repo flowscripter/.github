@@ -14,6 +14,24 @@ Shared by the sweep and the stage skills. The full design is in [agentic-sdlc.md
 | Verification | released; agent self-check posted; Nick tests | Nick closes -> Done, or comments -> In Progress |
 | Done | closed | - |
 
+## Issue Status and Type
+
+The board's `Status` is the source of truth. Each issue's status badge (GitHub's org issue statuses) is derived from it, so the issue page shows roughly where the work is:
+
+| Board Status | Issue status |
+|---|---|
+| Backlog | Backlog |
+| Spec, Plan | Todo |
+| In Progress | In progress |
+| Review, Verification | In review |
+| Done | Done, set by GitHub when the issue closes |
+
+The loop never sets `Done`, `Not planned` or `Duplicate`, because those close the issue. `sweep.py move` sets the card and the badge in one step, and each sweep runs `sweep.py badges --apply` to correct cards moved by hand.
+
+The issue type follows the form: Change, Bug or Task. Each form sets it. The loop sets `Task` on sub-issues and `Bug` on CI-failure issues, and each sweep runs `sweep.py types --apply` to fill in any open issue whose form headings or marker show its type. Bot proposals get no type.
+
+Board workflows (project 4, Workflows): on are Item added to project, Item closed, Auto-close issue and Auto-add sub-issues to project. Off are Sync with issue status (it only matches option names, and Spec, Plan and Verification have no match), Pull request linked to issue and Pull request merged (they would move cards on a closing keyword and skip stages).
+
 Waiting on Nick inside Spec and Plan doesn't move the card to Review: the open docs PR assigned to him is the signal. The report lists those under WAITING ON NICK.
 
 ## Issue Forms
