@@ -15,3 +15,5 @@ jobs:
         run: python3 -I scripts/hooks/test_guard_gh.py
       - name: Sweep CLI tests
         run: python3 -I scripts/test_sweep.py
+      - name: Repo settings tests
+        run: python3 -I scripts/test_repo_settings.py
