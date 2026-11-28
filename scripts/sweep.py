@@ -143,12 +143,19 @@ def subissue_parent(issue):
     return m.group(1) if m else None
 
 
-def transition(card, issue, facts):
+def docs_prs(prs, kind):
+    """PRs titled docs(<kind>): among prs, as (merged, open)."""
+    ours = [p for p in prs if (p.get("title") or "").startswith("docs(%s):" % kind)]
+    return [p for p in ours if p["state"] == "MERGED"], [p for p in ours if p["state"] == "OPEN"]
+
+
+def transition(card, issue, facts, prs=()):
     """Deterministic move for one issue, or None.
 
     card: {status} or None when the issue is not on the board.
     issue: {repo, number, author, state, body}.
     facts: summarize() output.
+    prs: index_refs() summaries of the PRs that reference the issue.
     Returns {to, report, reason}; to=None means no move, report is a needs-tag or None.
     """
     status = card["status"] if card else None
@@ -171,6 +178,14 @@ def transition(card, issue, facts):
     if status == "Backlog":
         if facts["latest_command"] == "go" or not facts["bot_commented"]:
             return {"to": None, "report": "pickup", "reason": "/go" if facts["latest_command"] == "go" else "not picked up yet"}
+        return None
+    if status in ("Spec", "Plan"):
+        kind = status.lower()
+        merged, still_open = docs_prs(prs, kind)
+        if merged and not still_open:
+            if status == "Spec":
+                return {"to": "Plan", "report": "plan", "reason": "spec PR merged: %s" % merged[-1]["url"]}
+            return {"to": None, "report": "split", "reason": "plan PR merged: %s" % merged[-1]["url"]}
         return None
     if status in ("Review", "Verification") and (facts["nick_last_word"] or facts["decided_in_session"]):
         cmd = facts["latest_command"]
@@ -480,7 +495,7 @@ def cmd_transitions():
     for repo, number in sorted(seen):
         t = cmd_thread(repo, number, refs)
         card = cards.get((repo, number))
-        m = transition(card, t["issue"], t["facts"])
+        m = transition(card, t["issue"], t["facts"], t["prs"])
         if m:
             if m["to"]:
                 m["option_id"] = next((oid for name, oid in board["options"].items()

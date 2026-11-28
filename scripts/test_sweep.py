@@ -154,6 +154,33 @@ class Transition(unittest.TestCase):
     def test_done_but_open_reported(self):
         self.assertEqual(sweep.transition({"status": "Done"}, issue(), self.facts())["report"], "decision")
 
+    def pr(self, title, state):
+        return {"title": title, "state": state, "url": "https://github.com/flowscripter/example-cli/pull/2"}
+
+    def test_spec_pr_merged_moves_to_plan(self):
+        m = sweep.transition({"status": "Spec"}, issue(), self.facts(), [self.pr("docs(spec): slug", "MERGED")])
+        self.assertEqual((m["to"], m["report"]), ("Plan", "plan"))
+
+    def test_spec_pr_open_stays(self):
+        self.assertIsNone(sweep.transition({"status": "Spec"}, issue(), self.facts(), [self.pr("docs(spec): slug", "OPEN")]))
+
+    def test_spec_revision_open_stays(self):
+        prs = [self.pr("docs(spec): slug", "MERGED"), self.pr("docs(spec): slug", "OPEN")]
+        self.assertIsNone(sweep.transition({"status": "Spec"}, issue(), self.facts(), prs))
+
+    def test_spec_ignores_other_merged_prs(self):
+        prs = [self.pr("docs(plan): slug", "MERGED"), self.pr("fix: thing", "MERGED")]
+        self.assertIsNone(sweep.transition({"status": "Spec"}, issue(), self.facts(), prs))
+
+    def test_plan_pr_merged_reports_split(self):
+        prs = [self.pr("docs(spec): slug", "MERGED"), self.pr("docs(plan): slug", "MERGED")]
+        m = sweep.transition({"status": "Plan"}, issue(), self.facts(), prs)
+        self.assertEqual((m["to"], m["report"]), (None, "split"))
+
+    def test_plan_pr_open_stays(self):
+        prs = [self.pr("docs(spec): slug", "MERGED"), self.pr("docs(plan): slug", "OPEN")]
+        self.assertIsNone(sweep.transition({"status": "Plan"}, issue(), self.facts(), prs))
+
     def test_in_progress_left_to_model(self):
         self.assertIsNone(sweep.transition({"status": "In Progress"}, issue(), self.facts(c("vectronic-claude", "2026-11-01T00:00:00Z"))))
 
