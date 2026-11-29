@@ -1,6 +1,6 @@
-# Agentic Development Workflow
+# Agentic SDLC Details
 
-How work on the flowscripter repos moves from an idea to a released, verified change when most of the work is done by a local Claude Code agent. Stage, command and tag definitions are in [stages.md](stages.md).
+How work on the flowscripter repos moves from an idea to a released, verified change when most of the work is done by a local Claude Code agent.
 
 ## Principles
 
@@ -37,7 +37,7 @@ sweep (sonnet) --report--> main session --[spec]------------> flowscripter-spec
 A full-route change goes through these steps:
 
 1. **Intent.** Nick opens an issue with the Change form (What, Why, Constraints / non-goals, Acceptance criteria, Repos likely affected). See [Issue Forms](#issue-forms). The sweep adds it to the board in Backlog and reports `[pickup]`.
-2. **Route.** The main session picks the full or the short route (rules in `stages.md`) and says which in a one-line pickup comment. On the short route it goes straight to step 6.
+2. **Route.** The main session picks the full or the short route (rules in `project-board.md`) and says which in a one-line pickup comment. On the short route it goes straight to step 6.
 3. **Spec.** The card moves to Spec. `flowscripter-spec` opens a `docs(spec):` PR adding `design/changes/NNNN-slug/spec.md` to the home repo, and creates the pinned `<!-- flowscripter-spec:v1 -->` comment on the issue. Nick reviews inline. A `/revise` or free-form comment sends the sweep back to `[spec]`. **Merge = spec approved.** No build or release runs (see [Docs-Only Changes](#docs-only-changes)).
 4. **Plan.** The sweep moves the card to Plan and reports `[plan]`. `flowscripter-plan` opens a `docs(plan):` PR with `plan.md`: work packages per repo in release order, the cross-repo test approach, the expected cascade, and the durable files each package updates. **Merge = plan approved.**
 5. **Split.** The sweep reports `[split]`. The plan skill creates one sub-issue per work package in its target repo, marked `<!-- flowscripter-subissue:<home>#<n>/<pkg> -->`, links each to the parent, and adds blocked-by links. The parent moves to In Progress and the sub-issues to Backlog.
@@ -46,7 +46,7 @@ A full-route change goes through these steps:
 8. **Verify.** Once every sub-issue is closed and released and the cascade is complete, the sweep reports `[verify]`. `flowscripter-verify` installs the released build, checks each acceptance criterion, and posts the results plus the steps for Nick. The card moves to Verification if everything passes, or back to In Progress with `[fix]` if anything fails.
 9. **Done.** Nick tests the items marked `NICK` and closes the issue.
 
-The short route is steps 1, 2, 6, 7, 8 and 9 in a single repo, with the issue form's acceptance criteria standing in for a spec. CI failures (`[ci-fix]`), security rescan issues and other system issues always take the short route (see `stages.md`).
+The short route is steps 1, 2, 6, 7, 8 and 9 in a single repo, with the issue form's acceptance criteria standing in for a spec. CI failures (`[ci-fix]`), security rescan issues and other system issues always take the short route (see `project-board.md`).
 
 ## Issue Forms
 
@@ -56,9 +56,9 @@ Every repo uses the org issue forms in `flowscripter/.github`. None has template
 - **Bug:** for something that behaves differently from what it should. "Expected behaviour" is the acceptance criterion. The fix adds a test that fails without it, and verification runs the steps to reproduce against the released build.
 - **Task:** for small, well-understood work in one repo, such as a dependency, config or docs change. "Done when" holds the acceptance criteria.
 
-Each form sets the issue's type (Change, Bug or Task). The issue's status badge and assignee follow its board card: the assignee shows whose turn it is. See "Issue Status, Assignee and Type" in `stages.md`.
+Each form sets the issue's type (Change, Bug or Task). The issue's status badge and assignee follow its board card: the assignee shows whose turn it is. See "Issue Status, Assignee and Type" in `project-board.md`.
 
-Pick Change when in doubt: the main session can still take the short route for it. Bug and Task always take the short route. `stages.md` has the routing rules.
+Pick Change when in doubt: the main session can still take the short route for it. Bug and Task always take the short route. `project-board.md` has the routing rules.
 
 ## Nick's Controls
 
@@ -92,7 +92,7 @@ Pick Change when in doubt: the main session can still take the short route for i
 - **New repos:** `repo-settings.py new` checks the graph after creating a repo and says when it is stale. The `new-flowscripter-repo` skill then opens the update PR straight away, rather than waiting for the daily check.
 - **Fresh reads:** the spec and plan skills read the graph with `repos-graph.py --print`, which builds it from the repos as they are now. So a change is never planned from a stale file, even before the update PR merges.
 
-Per-repo specs, plans and ADRs live in `design/`, because `docs/` is the gitignored typedoc output in every repo (see [repo-layout.md](repo-layout.md)). `.github` has no generated docs, so it keeps them in `docs/`. `design/changes/` is history: agents read it only for the change they are working on. Durable truth goes into `README.md`, `README/`, `.claude/CLAUDE.md` and ADRs as the last step of each change.
+Per-repo specs, plans and ADRs live in `design/`, because `docs/` is the gitignored typedoc output in every repo (see [repository-layout.md](repository-layout.md)). `.github` has no generated docs, so it keeps them in `docs/`. `design/changes/` is history: agents read it only for the change they are working on. Durable truth goes into `README.md`, `README/`, `.claude/CLAUDE.md` and ADRs as the last step of each change.
 
 ## Committing `.claude`
 
@@ -140,3 +140,46 @@ Every status change, whether made by the sweep or the main session, appends one 
 - Review -> In Progress round trips per issue (fix cycles)
 - spec and plan revision counts
 - how often a Verification self-check failed
+
+## Guard Hook
+
+`scripts/hooks/guard-gh.py` is a Claude Code `PreToolUse` hook for sessions that act as `vectronic-claude`. It blocks PR merges (except enabling auto-merge), pushes to `main`, `master` or `v1`, pushes over SSH, and GitHub writes outside the flowscripter org. Install a copy, register it in `~/.claude/settings.json` with `"onFailure": "block"`, and run its tests:
+
+```bash
+cp scripts/hooks/guard-gh.py ~/.claude/hooks/guard-gh.py
+python3 -I scripts/hooks/test_guard_gh.py
+```
+
+The hook catches mistakes. It is not a security boundary, because commands inside scripts or subprocesses pass it. The rulesets and token permissions are the boundary.
+
+Claude sessions must push with the machine account's token, never with a local user SSH key. GitHub records who pushed. A push made with the SSH key gets the org-owner bypass, and is recorded as Nick's own push. The `env` block in `~/.claude/settings.json` therefore rewrites GitHub SSH URLs to HTTPS and disables git over SSH:
+
+```json
+"GIT_CONFIG_COUNT": "2",
+"GIT_CONFIG_KEY_0": "url.https://github.com/.insteadOf", "GIT_CONFIG_VALUE_0": "git@github.com:",
+"GIT_CONFIG_KEY_1": "url.https://github.com/.insteadOf", "GIT_CONFIG_VALUE_1": "ssh://git@github.com/",
+"GIT_SSH_COMMAND": "false",
+"SSH_AUTH_SOCK": ""
+```
+
+## Worktree Hook
+
+`scripts/hooks/worktree.py` is registered as the `WorktreeCreate` and `WorktreeRemove` hooks (`worktree.py create` and `worktree.py remove`). It puts worktrees for flowscripter repos under `~/projects/flowscripter/worktrees/<repo>/<name>`, on a branch `claude/<name>` from `origin/<default branch>`, so they can be opened with a local IDE. It never force-removes a worktree with uncommitted work, and it does nothing for other repos.
+
+## Sweep CLI
+
+`scripts/sweep.py` handles the mechanical parts of the sweep and prints JSON:
+
+```bash
+python3 scripts/sweep.py scope | board | transitions | metrics
+python3 scripts/sweep.py move REPO NUMBER STATUS
+python3 scripts/sweep.py prs
+python3 scripts/sweep.py reconcile | badges | types | assignees [--apply]
+python3 scripts/sweep.py thread REPO NUMBER
+python3 scripts/sweep.py release REPO
+python3 -I scripts/test_sweep.py
+```
+
+`thread` reduces comments from anyone other than `vectronic` and `vectronic-claude` to author, link and length, so their text never reaches the model. `transitions` proposes only the deterministic moves from `docs/project-board.md`. Moves based on "last word" include the link to the comment, which the model reads before applying the move.
+
+Every session using the `vectronic-claude` token shares one GraphQL and one REST budget, and GitHub also limits how much work a single minute's requests may cost. So the CLI reads the board once per run: one paged GraphQL query gives every card's issue, status, badge, type, assignees and referencing PRs, taken from the issue's cross-references and filtered by `Refs`. Comments and reviews are read over REST only for issues whose own or PRs' `updatedAt` changed since the last run, cached in `~/.local/state/flowscripter/sweep-cache.json` for at most a day. An unchanged sweep costs about one GraphQL point and no REST calls. A rate-limit error makes a command print `{"error": "rate_limited", ...}` and exit 3, and the sweep then stops and reports when to retry. Every `gh` call times out after 120 seconds.

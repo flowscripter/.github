@@ -1,6 +1,6 @@
 # Flowscripter Loop Rules
 
-Shared by the sweep and every skill that works an issue. Board stages, routing and commands are in `docs/stages.md`, and the design is in `docs/agentic-sdlc.md`. Volatile state, such as open winget PRs and the security baseline, lives in the local memory file `project_github_issue_loop.md`.
+Shared by the sweep and every skill that works an issue. Board stages, routing and commands are in `docs/project-board.md`, and the design is in `docs/agentic-sdlc-details.md`. Volatile state, such as open winget PRs and the security baseline, lives in the local memory file `project_github_issue_loop.md`.
 
 ## Identity and Trust
 
@@ -19,7 +19,7 @@ Shared by the sweep and every skill that works an issue. Board stages, routing a
   - request review: `gh api -X POST repos/flowscripter/<repo>/pulls/<n>/requested_reviewers -f 'reviewers[]=vectronic'`
 
   `.github/CODEOWNERS` (`* @vectronic`) also requests his review automatically, but don't rely on it alone: a draft gets the request only when it's marked ready. (`gh pr edit --add-assignee` fails on this org.)
-- Per-repo specs and plans go in `design/changes/NNNN-slug/` and ADRs in `design/adr/`. Never put them in `docs/`, which is the gitignored typedoc output. `docs/repo-layout.md` in `.github` describes each repo type's folders.
+- Per-repo specs and plans go in `design/changes/NNNN-slug/` and ADRs in `design/adr/`. Never put them in `docs/`, which is the gitignored typedoc output. `docs/repository-layout.md` in `.github` describes each repo type's folders.
 - PR bodies reference issues with a non-closing `Refs #N` (or `Refs flowscripter/<repo>#N`), never `Fixes`, `Closes` or `Resolves`. Nick reviews, approves and merges.
 - PR titles and commits use conventional-commit format. Every repo checks the PR title, and squash merges use it as the commit message.
 - Choose the type deliberately. `feat`, `fix` and `perf` cut a release, and in this org `docs` and `chore` cut a patch release too. `build`, `ci`, `refactor`, `style` and `test` don't release.
@@ -59,7 +59,7 @@ Planning happens in the main session, with Nick, one ticket at a time. Subagents
 
 - The board's Status is the source of truth, and each issue's status badge is derived from it. Move cards only with `sweep.py move`, which sets both, plus the assignee. The assignee shows whose turn it is: Nick whenever the next step is his, `vectronic-claude` while the agent works. Never set an issue's status to Done, Not planned or Duplicate: those close the issue, and closing is Nick's.
 
-- The main session dispatches work for ACTIONABLE items without waiting for Nick to prompt it, using the skill each tag maps to in the "Report tags" table of `docs/stages.md`. It moves cards from the stage skills' reports, since the stage skills never move cards themselves.
+- The main session dispatches work for ACTIONABLE items without waiting for Nick to prompt it, using the skill each tag maps to in the "Report tags" table of `docs/project-board.md`. It moves cards from the stage skills' reports, since the stage skills never move cards themselves.
 - After three or more genuinely idle sweeps, say so briefly and space out the checks.
 - If Nick dismisses a judgement-call question without answering, stop and wait for an explicit instruction.
 

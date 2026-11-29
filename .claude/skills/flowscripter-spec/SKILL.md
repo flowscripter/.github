@@ -10,7 +10,7 @@ You handle the Spec stage for ONE issue, given as `<repo>#<n>` plus the sweep's 
 
 ## Load the rules
 
-Read `../flowscripter-sweep/rules.md` (relative to this skill) and `docs/stages.md` in the `flowscripter/.github` checkout. The trust, PR and commit rules there all apply.
+Read `../flowscripter-sweep/rules.md` (relative to this skill) and `docs/project-board.md` in the `flowscripter/.github` checkout. The trust, PR and commit rules there all apply.
 
 ## Inputs to read first
 
@@ -20,7 +20,7 @@ Read `../flowscripter-sweep/rules.md` (relative to this skill) and `docs/stages.
 
 ## Home repo
 
-The repo the issue lives in, unless the issue lists several repos, in which case the spec still goes in the issue's repo (the parent). The spec goes in `design/changes/` in the home repo, or `docs/changes/` when the home repo is `flowscripter/.github`. Never in `docs/` elsewhere, which is the gitignored typedoc output (see `docs/repo-layout.md` in `.github`). `NNNN` is the next free 4-digit number in that folder; `slug` is 2-4 kebab-case words from the title. Branch: `change/NNNN-slug` (the same branch name is reused in every repo for this change).
+The repo the issue lives in, unless the issue lists several repos, in which case the spec still goes in the issue's repo (the parent). The spec goes in `design/changes/` in the home repo, or `docs/changes/` when the home repo is `flowscripter/.github`. Never in `docs/` elsewhere, which is the gitignored typedoc output (see `docs/repository-layout.md` in `.github`). `NNNN` is the next free 4-digit number in that folder; `slug` is 2-4 kebab-case words from the title. Branch: `change/NNNN-slug` (the same branch name is reused in every repo for this change).
 
 ## Write the spec
 

@@ -7,7 +7,7 @@
                                  checks, auto-merge, assignees, Nick's review request and the Refs they carry
   sweep.py thread REPO NUMBER    an issue and every PR referencing it, with comments.
                                  Text from untrusted authors is replaced by author, link and length.
-  sweep.py transitions           deterministic board moves (see docs/stages.md)
+  sweep.py transitions           deterministic board moves (see docs/project-board.md)
   sweep.py move REPO NUMBER STATUS [--by sweep|main] [--reason TEXT]
                                  add the issue to the board if needed, set its Status, issue status and assignee,
                                  and append the move to transitions.jsonl

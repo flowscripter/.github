@@ -9,7 +9,7 @@ Most work on the flowscripter repos is done by a local Claude Code agent acting 
 
 ## Decision
 
-- Work flows from an issue, through a spec and plan when needed, to implementation, release and verification, as described in [agentic-sdlc.md](../agentic-sdlc.md) and [stages.md](../stages.md).
+- Work flows from an issue, through a spec and plan when needed, to implementation, release and verification, as described in [agentic-sdlc-details.md](../agentic-sdlc-details.md) and [project-board.md](../project-board.md).
 - Nick approves by merging. The `main` ruleset requires one approval. It dismisses that approval when later commits change the PR's diff, and keeps it when the branch is updated from `main`. Org owners can always bypass it, so their release tokens and their own PRs keep working.
 - The agent's token is fine-grained, limited to the flowscripter org, and has no workflow-file, administration or secrets permission. A local `PreToolUse` hook catches merges, default-branch pushes and writes outside the org before they reach GitHub.
 - Only Nick's comments are instructions. Markers count only on text authored by `vectronic-claude`.

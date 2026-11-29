@@ -10,7 +10,7 @@ You implement ONE issue `<repo>#<n>` in ONE repo, with the ask from the sweep re
 
 ## Load the rules
 
-Read `../flowscripter-sweep/rules.md` (relative to this skill) and `docs/stages.md` in the `flowscripter/.github` checkout. Core rules that fixers have broken before, so check each one yourself:
+Read `../flowscripter-sweep/rules.md` (relative to this skill) and `docs/project-board.md` in the `flowscripter/.github` checkout. Core rules that fixers have broken before, so check each one yourself:
 
 - PR title AND commit are conventional-commit (`lint-pr-message` runs on the title). Pick the type deliberately: `fix`/`feat`/`perf` release, `chore`/`refactor`/`test` don't (in this org `docs` and `chore` cut a patch release too; see `.github` CLAUDE.md).
 - PR body uses `Refs #N` (or `Refs flowscripter/<repo>#N`), never `Fixes`/`Closes`/`Resolves`.
