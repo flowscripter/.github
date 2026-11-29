@@ -21,6 +21,36 @@ What the top-level files and folders are for in each type of flowscripter reposi
 
 Specs, plans and ADRs live in `design/`, never in `docs/`. `docs/` is generated, gitignored output, and typedoc empties it on every run.
 
+## Description
+
+Each repo has one description, written once and copied word for word to every place that shows it:
+
+| Where | Field |
+|---|---|
+| `package.json` | `description`, the source for every Bun repo |
+| `Cargo.toml` | `description`, the source for a rust-library repo. In a Bun + Rust repo it matches `package.json`. |
+| GitHub | the repo's About description |
+| `README.md` | the blockquote under the badges |
+
+The description:
+
+- is one sentence fragment of at most about 120 characters, starting with a capital letter and with no full stop at the end
+- names another flowscripter repo by its name, for example `API for pluggable-io-framework`, never by URL. In the README blockquote the name is a link to the repo, and that link is the only difference allowed.
+- says what the package is, not its state. "Work in progress" and similar notes go in a paragraph of their own under the blockquote.
+
+`.github`, `docs`, `homebrew-tap` and `winget-pkgs` have no package manifest, so their GitHub description is the source.
+
+## README.md
+
+Every repo's `README.md` follows its template's README, in this order:
+
+1. `# <repo name>`
+2. The badge block, one badge per line, in this order: version, build, coverage, docs (only for the types with `"pages": true` in `scripts/repo-types.json`), rust doc (only for crates published to crates.io), license. The coverage badge appears even when there are no tests, and then shows `n/a`. The block to copy is in "README Badge Block" in `docs/changes/0001-in-house-coverage/plan.md`.
+3. The description as a blockquote, then any status note.
+4. The sections of the repo's template, with the template's headings, for example `## Bun Module Usage`, `## Development`, `## Documentation`, `## Design Records` and `## License`. A repo may add sections of its own between them. `## Template Usage` appears only in the `template-*` repos.
+
+Longer user and developer docs go in `README/` and are linked from `## Documentation`. `## Design Records` links `design/adr/` and `design/changes/`.
+
 ## Bun Repos
 
 Shared by the bun-library, bun-executable, bun-webapp, bun-rust-library and bun-wasm-rust-library types.

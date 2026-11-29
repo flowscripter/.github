@@ -8,6 +8,7 @@ Every non-archived repository in the org follows the same settings:
 * Dependabot alerts on
 * GitHub Pages on, built from GitHub Actions, for the types whose release workflow deploys the docs site (`"pages": true` in `scripts/repo-types.json`: bun-library, bun-rust-library, bun-wasm-rust-library and bun-webapp)
 * a `main` ruleset that requires a pull request with one approval (dismissed when later commits change the PR's diff, but kept when the branch is updated from `main`), linear history, no deletion or force-push, and strict status checks for the project type. Org owners can always bypass it. Release workflows rely on that: they push the version commit to `main` with `PUSH_TO_MAIN_TOKEN`, which belongs to an org owner. It also lets Nick merge his own PRs. `vectronic-claude` has the write role, not owner, so its PRs need Nick's approval.
+* the GitHub description equal to the description in `package.json`, or `Cargo.toml` for a rust-library repo (see [Description](repository-layout.md#description))
 * the `agent-config` check (part of `lint-pr-message`), which fails a PR that adds agent configuration other than `CLAUDE.md` and `.claude/skills/`, or that changes agent instructions when it was not opened by `vectronic` or `vectronic-claude`.
 
 Third-party actions in the shared workflows and actions are pinned to commit SHAs, and Dependabot keeps the pins current. Dependency-update PRs are opened by `vectronic-claude` with auto-merge on, so they merge once Nick approves them.
