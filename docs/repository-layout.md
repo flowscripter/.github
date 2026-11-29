@@ -1,6 +1,6 @@
-# Repo Layout
+# Repository Layout
 
-What the top-level files and folders are for in each type of flowscripter repo. The types and their templates are listed in `scripts/repo-types.json`, and each repo starts from `template-<type>`.
+What the top-level files and folders are for in each type of flowscripter repository. The types and their templates are listed in `scripts/repo-types.json`, and each repo starts from `template-<type>`.
 
 ## Folders in Every Repo
 

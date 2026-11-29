@@ -1,6 +1,6 @@
-# Flowscripter Board Stages and Commands
+# Project Board
 
-Shared by the sweep and the stage skills. The full design is in [agentic-sdlc.md](agentic-sdlc.md).
+Shared by the sweep and the stage skills. The full design is in [agentic-sdlc-details.md](agentic-sdlc-details.md).
 
 ## Stages
 
@@ -26,7 +26,7 @@ The board's `Status` is the source of truth. Each issue's status badge (GitHub's
 | Review, Verification | In review |
 | Done | Done, set by GitHub when the issue closes |
 
-The loop never sets `Done`, `Not planned` or `Duplicate`, because those close the issue. `sweep.py move` sets the card and the badge in one step, and each sweep runs `sweep.py badges --apply` to correct cards moved by hand.
+The loop never sets `Done`, `Not planned` or `Duplicate`, because those close the issue. `sweep.py move` sets the card and the badge in one step, and each sweep runs `sweep.py reconcile --apply` to correct cards moved by hand.
 
 The status is the stage. The assignee shows whose turn it is, so "assigned to me" is Nick's list of what needs him:
 
@@ -38,9 +38,9 @@ The status is the stage. The assignee shows whose turn it is, so "assigned to me
 | Review, Verification | `vectronic` |
 | Done | left as it is |
 
-The loop manages only those two accounts and leaves anyone else assigned. `sweep.py move` sets the assignee with the card, and each sweep runs `sweep.py assignees --apply`, which also catches a Spec or Plan PR whose review request changed. Whenever the next step is Nick's, such as a question, a PR to approve or a workflow branch to push, the card goes to Review. The bot's newest comment on the issue then ends with a `**For Nick:**` line saying exactly what to do. `sweep.py transitions` reports `[for-nick]` for a Review or Verification card without one.
+The loop manages only those two accounts and leaves anyone else assigned. `sweep.py move` sets the assignee with the card, and `sweep.py reconcile --apply` also catches a Spec or Plan PR whose review request changed. Whenever the next step is Nick's, such as a question, a PR to approve or a workflow branch to push, the card goes to Review. The bot's newest comment on the issue then ends with a `**For Nick:**` line saying exactly what to do. `sweep.py transitions` reports `[for-nick]` for a Review or Verification card without one.
 
-The issue type follows the form: Change, Bug or Task. Each form sets it. The loop sets `Task` on sub-issues and `Bug` on CI-failure issues, and each sweep runs `sweep.py types --apply` to fill in any open issue whose form headings or marker show its type. Bot proposals get no type.
+The issue type follows the form: Change, Bug or Task. Each form sets it. The loop sets `Task` on sub-issues and `Bug` on CI-failure issues, and `sweep.py reconcile --apply` fills in any open issue whose form headings or marker show its type. Bot proposals get no type.
 
 Board workflows (project 4, Workflows): on are Item added to project, Item closed, Auto-close issue and Auto-add sub-issues to project. Off are Sync with issue status (it only matches option names, and Spec, Plan and Verification have no match), Pull request linked to issue and Pull request merged (they would move cards on a closing keyword and skip stages).
 
@@ -64,7 +64,7 @@ The main session picks the route when it takes a Backlog card:
 - **Short** (Backlog -> In Progress): every Bug and Task issue, and a Change issue in one repo with no API change. Also every `ci-fix` card and every sub-issue (its spec and plan are the parent's).
 - **System issues** never take the full route: CI failures (`flowscripter-ci-failure` marker, start In Progress), the monthly `flowscripter-security-rescan` issue and other bot proposals (start in Review, as today).
 
-Spec and plan PRs are titled `docs(spec): <slug>` and `docs(plan): <slug>`. They only touch docs-only paths, so merging them runs no build and cuts no release (see [Docs-Only Changes](agentic-sdlc.md#docs-only-changes)).
+Spec and plan PRs are titled `docs(spec): <slug>` and `docs(plan): <slug>`. They only touch docs-only paths, so merging them runs no build and cuts no release (see [Docs-Only Changes](agentic-sdlc-details.md#docs-only-changes)).
 
 The pickup comment says which route and why in one line. Nick overrides with `/go` (take the short route, or skip the remaining gates) or `/revise spec` (send it back to Spec).
 

@@ -1,6 +1,6 @@
 # Agentic Development Workflow: Rollout
 
-The changes that put [the agentic development workflow](agentic-sdlc.md) in place. This document is temporary. Delete it, along with `agentic-sdlc-notes.md` and `proposals/`, once every phase is done.
+The changes that put [the agentic development workflow](agentic-sdlc-details.md) in place. This document is temporary. Delete it, along with `agentic-sdlc-notes.md` and `proposals/`, once every phase is done.
 
 Phases are ordered so that the security gates, the guard hook and the docs-only gate exist before any `.claude` file is committed or any spec PR is merged. Each phase ends with a `CLAUDE.md` and memory update.
 
@@ -22,7 +22,7 @@ Phases are ordered so that the security gates, the guard hook and the docs-only 
 ## Phase 1: Version the Workflow
 
 1. Change `.claude` to the three-line pattern in the `.gitignore` of every `template-*` repo, then open one PR per active repo with the same change and its reviewed `.claude/CLAUDE.md`.
-2. In `.github`, commit `docs/stages.md`, `docs/agentic-sdlc.md`, this document, and the README section linking them.
+2. In `.github`, commit `docs/project-board.md`, `docs/agentic-sdlc-details.md`, this document, and the README section linking them.
 3. Move the live `flowscripter-sweep` and `new-flowscripter-repo` skills into `.github/.claude/skills/` by PR, then replace the workspace `.claude/skills` with a symlink to it.
 4. Move the rules out of `project_github_issue_loop.md` into the skills, leaving only volatile state in memory, and drop its security baseline table, which duplicates `security/scan-ledger.json`.
 

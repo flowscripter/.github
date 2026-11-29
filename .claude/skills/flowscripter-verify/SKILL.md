@@ -6,7 +6,7 @@ context: fork
 agent: general-purpose
 ---
 
-You verify ONE issue `<repo>#<n>` (a parent intent or a standalone issue). The sweep has already confirmed every referencing PR is merged, released, and cascaded to the end product. Read `../flowscripter-sweep/rules.md` (relative to this skill) and `docs/stages.md` in the `flowscripter/.github` checkout.
+You verify ONE issue `<repo>#<n>` (a parent intent or a standalone issue). The sweep has already confirmed every referencing PR is merged, released, and cascaded to the end product. Read `../flowscripter-sweep/rules.md` (relative to this skill) and `docs/project-board.md` in the `flowscripter/.github` checkout.
 
 ## Steps
 
