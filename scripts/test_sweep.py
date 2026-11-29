@@ -219,35 +219,61 @@ class Gh(unittest.TestCase):
 
 
 class ReferencingPrs(unittest.TestCase):
-    def test_fields_per_command(self):
-        nick = [{"login": "vectronic"}]
-        calls = []
+    def test_rate_limit_is_its_own_error(self):
+        real = sweep.subprocess.run
 
-        def fake(*args):
-            calls.append(args)
-            fields = args[args.index("--json") + 1].split(",")
-            if args[:2] == ("pr", "list"):
-                return [dict(pr("cli", 10, "Refs #3"), reviewRequests=nick)]
-            if args[:2] == ("search", "prs"):
-                return [dict(pr("cli", 10, "Refs #3"), repository={"name": "cli"}),
-                        dict(pr("api", 7, "Refs flowscripter/cli#3"), repository={"name": "api"}),
-                        dict(pr("api", 8, "Refs #3"), repository={"name": "api"})]
-            if args[:2] == ("pr", "view"):
-                self.assertEqual(fields, ["reviewRequests"])
-                return {"reviewRequests": nick}
-        real = sweep.gh_json
-        sweep.gh_json = fake
+        class P:
+            returncode, stdout, stderr = 1, "", "GraphQL: API rate limit already exceeded for user ID 1."
+        sweep.subprocess.run = lambda *a, **k: P()
         try:
-            prs = sweep.referencing_prs("cli", 3)
+            with self.assertRaises(sweep.RateLimited):
+                sweep.gh("api", "graphql")
         finally:
-            sweep.gh_json = real
-        search = next(a for a in calls if a[:2] == ("search", "prs"))
-        self.assertNotIn("reviewRequests", search[search.index("--json") + 1].split(","))
-        listing = next(a for a in calls if a[:2] == ("pr", "list"))
-        self.assertIn("reviewRequests", listing[listing.index("--json") + 1].split(","))
-        self.assertEqual([a[2] for a in calls if a[:2] == ("pr", "view")], ["7"])
-        self.assertEqual([(p["repo"], p["number"], p["nick_requested"]) for p in prs],
-                         [("cli", 10, True), ("api", 7, True)])
+            sweep.subprocess.run = real
+
+
+def node(repo="cli", number=3, updated="2026-11-01T00:00:00Z", xrefs=()):
+    return {"id": "I_1", "number": number, "url": "u", "state": "OPEN", "title": "t", "updatedAt": updated, "body": "b",
+            "author": {"login": "vectronic"}, "repository": {"name": repo, "isArchived": False, "isFork": False},
+            "status": {"name": "In review"}, "issueType": None, "assignees": {"nodes": [{"login": "vectronic"}]},
+            "timelineItems": {"pageInfo": {"hasPreviousPage": False, "startCursor": None}, "nodes": list(xrefs)}}
+
+
+def xref(repo, number, body, owner="flowscripter", updated="2026-11-02T00:00:00Z", requested=()):
+    return {"source": {"number": number, "url": "u%d" % number, "state": "OPEN", "title": "fix: x", "body": body,
+                       "isDraft": False, "updatedAt": updated, "repository": {"name": repo, "owner": {"login": owner}},
+                       "reviewRequests": {"nodes": [{"requestedReviewer": {"login": r}} for r in requested]}}}
+
+
+class Snapshot(unittest.TestCase):
+    def test_parse_issue_keeps_only_refs(self):
+        i = sweep.parse_issue(node(xrefs=[
+            xref("cli", 10, "Refs #3", requested=["vectronic"]),
+            xref("api", 7, "Refs flowscripter/cli#3"),
+            xref("api", 8, "mentions cli#3 but no Refs"),
+            xref("cli", 10, "Refs #3"),
+            xref("other", 1, "Refs flowscripter/cli#3", owner="someone"),
+            {},
+        ]))
+        self.assertEqual([(p["repo"], p["number"], p["nick_requested"]) for p in i["prs"]],
+                         [("cli", 10, True), ("api", 7, False)])
+        self.assertEqual((i["author"], i["badge"], i["type"], i["assignees"]), ("vectronic", "In review", None, ["vectronic"]))
+
+    def test_thread_key_changes_with_issue_or_pr(self):
+        base = sweep.thread_key(sweep.parse_issue(node(xrefs=[xref("cli", 10, "Refs #3")])))
+        self.assertEqual(base, sweep.thread_key(sweep.parse_issue(node(xrefs=[xref("cli", 10, "Refs #3")]))))
+        self.assertNotEqual(base, sweep.thread_key(sweep.parse_issue(node(updated="2026-11-05T00:00:00Z",
+                                                                          xrefs=[xref("cli", 10, "Refs #3")]))))
+        self.assertNotEqual(base, sweep.thread_key(sweep.parse_issue(node(xrefs=[
+            xref("cli", 10, "Refs #3", updated="2026-11-06T00:00:00Z")]))))
+        self.assertNotEqual(base, sweep.thread_key(sweep.parse_issue(node(xrefs=[
+            xref("cli", 10, "Refs #3"), xref("cli", 11, "Refs #3")]))))
+
+    def test_fresh(self):
+        now = sweep.parse_ts("2026-11-10T00:00:00Z")
+        self.assertTrue(sweep.fresh({"at": "2026-11-09T12:00:00Z"}, now))
+        self.assertFalse(sweep.fresh({"at": "2026-11-08T12:00:00Z"}, now))
+        self.assertFalse(sweep.fresh(None, now))
 
 
 class Badge(unittest.TestCase):

@@ -3,18 +3,26 @@
 
   sweep.py scope [--days N]      in-scope repos
   sweep.py board                 project 4 Status field, options and items
+  sweep.py prs                   open PRs by the bot and by Nick, org-wide: draft, merge state, review decision,
+                                 checks, auto-merge, assignees, Nick's review request and the Refs they carry
   sweep.py thread REPO NUMBER    an issue and every PR referencing it, with comments.
                                  Text from untrusted authors is replaced by author, link and length.
   sweep.py transitions           deterministic board moves (see docs/stages.md)
   sweep.py move REPO NUMBER STATUS [--by sweep|main] [--reason TEXT]
-                                 add the issue to the board if needed, set its Status and its issue status,
+                                 add the issue to the board if needed, set its Status, issue status and assignee,
                                  and append the move to transitions.jsonl
+  sweep.py reconcile [--apply]   badges, types and assignees below, from one board read
   sweep.py badges [--apply]      open issues whose issue status doesn't match their card; --apply fixes them
   sweep.py types [--apply]       open issues on the board with no issue type that a form heading or marker
                                  identifies; --apply sets it
   sweep.py assignees [--apply]   open issues whose assignee doesn't show whose turn it is; --apply fixes them
   sweep.py release REPO          latest tag, package version and npm dist-tags.latest
   sweep.py metrics [FILE]        time per stage and fix round trips from transitions.jsonl
+
+API budget: one paged GraphQL board query per run gives every card's issue and the PRs that reference it
+(from the issue's cross-references). Comments are read with REST only for issues whose own or PRs'
+updatedAt changed since the last run (cache: ~/.local/state/flowscripter/sweep-cache.json). On a rate
+limit, a command prints {"error": "rate_limited", ...} and exits 3.
 
 Judgement (what an ask means, whether a comment is a question, flakes) stays with the model.
 """
@@ -42,9 +50,6 @@ COMMAND = re.compile(r"(?m)^\s*/(approve|go|park|revise)\b(.*)$")
 METRICS = os.path.expanduser("~/.local/state/flowscripter/transitions.jsonl")
 GH_TIMEOUT = 120
 REFS = re.compile(r"(?i)\brefs\s+(?:%s/([\w.-]+))?#(\d+)\b" % ORG)
-PR_FIELDS = "number,state,title,url,body,isDraft,reviewRequests"
-# gh search prs has no reviewRequests field, so search results get it from gh pr view.
-SEARCH_PR_FIELDS = "repository,number,state,title,url,body,isDraft"
 # Board Status -> org issue status. Done is left to GitHub: closing an issue sets it, and the loop never
 # sets Done, Not planned or Duplicate, because those close the issue.
 BADGE = {"Backlog": "Backlog", "Spec": "Todo", "Plan": "Todo", "In Progress": "In progress",
@@ -55,13 +60,20 @@ TYPE_HINTS = [("<!-- flowscripter-ci-failure:", "Bug"), ("<!-- flowscripter-subi
               ("### What happened", "Bug"), ("### Done when", "Task"), ("### Acceptance criteria", "Change")]
 
 
+class RateLimited(RuntimeError):
+    pass
+
+
 def gh(*args):
     try:
         p = subprocess.run(["gh", *args], capture_output=True, text=True, timeout=GH_TIMEOUT)
     except subprocess.TimeoutExpired:
         raise RuntimeError("gh %s timed out after %ss" % (" ".join(args[:3]), GH_TIMEOUT)) from None
     if p.returncode != 0:
-        raise RuntimeError((p.stderr.strip().splitlines() or ["gh failed"])[0])
+        msg = (p.stderr.strip().splitlines() or ["gh failed"])[0]
+        if "rate limit" in (p.stderr + p.stdout).lower():
+            raise RateLimited(msg)
+        raise RuntimeError(msg)
     return p.stdout
 
 
@@ -208,8 +220,37 @@ def index_refs(prs):
         for ref in sorted(pr_refs(p["repo"], p.get("body"))):
             out[ref].append({"repo": p["repo"], "number": p["number"], "state": p["state"].upper(),
                              "title": p["title"], "url": p["url"], "draft": p.get("isDraft", False),
-                             "nick_requested": any(r.get("login") == NICK for r in p.get("reviewRequests") or [])})
+                             "nick_requested": any(r.get("login") == NICK for r in p.get("reviewRequests") or []),
+                             "updated": p.get("updatedAt")})
     return out
+
+
+def parse_issue(c):
+    """An ISSUE_FIELDS GraphQL node as a flat dict. prs: the org PRs whose body has Refs to this issue."""
+    repo = c["repository"]["name"]
+    prs, seen = [], set()
+    for ev in c["timelineItems"]["nodes"]:
+        s = (ev or {}).get("source") or {}
+        if not s.get("number") or s["repository"]["owner"]["login"] != ORG:
+            continue
+        key = (s["repository"]["name"], s["number"])
+        if key in seen:
+            continue
+        seen.add(key)
+        prs.append({"repo": key[0], "number": s["number"], "state": s["state"], "title": s["title"], "url": s["url"],
+                    "body": s.get("body"), "isDraft": s.get("isDraft", False), "updatedAt": s["updatedAt"],
+                    "reviewRequests": [{"login": (r.get("requestedReviewer") or {}).get("login")}
+                                       for r in s["reviewRequests"]["nodes"]]})
+    return {"id": c["id"], "repo": repo, "number": c["number"], "url": c["url"], "state": c["state"],
+            "title": c["title"], "updated": c["updatedAt"], "body": c.get("body") or "",
+            "author": (c.get("author") or {}).get("login"), "badge": (c.get("status") or {}).get("name"),
+            "type": (c.get("issueType") or {}).get("name"), "assignees": [a["login"] for a in c["assignees"]["nodes"]],
+            "prs": index_refs(prs).get((repo, c["number"]), [])}
+
+
+def thread_key(issue):
+    """Changes whenever the issue or a referencing PR changes: a comment, review, push, edit or state change."""
+    return "|".join([issue["updated"]] + sorted("%s#%s@%s" % (p["repo"], p["number"], p["updated"]) for p in issue["prs"]))
 
 
 def stage_metrics(lines):
@@ -239,17 +280,15 @@ def parse_ts(s):
 # I/O.
 
 def cmd_scope(days=45):
+    """Non-archived, non-fork repos pushed in the last days, or with an open issue by Nick or the bot."""
     since = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    repos = gh_json("repo", "list", ORG, "--limit", "200", "--no-archived", "--json", "name,pushedAt,isFork")
+    with_issues = {k[0] for k, i in snapshot()["issues"].items() if i["state"] == "OPEN" and i["author"] in TRUSTED}
     out = []
-    for r in repos:
+    for r in gh_json("repo", "list", ORG, "--limit", "200", "--no-archived", "--json", "name,pushedAt,isFork"):
         if r["isFork"]:
             continue
-        reason = "pushed since %s" % since[:10] if r["pushedAt"] >= since else None
-        if not reason:
-            n = gh_json("issue", "list", "-R", "%s/%s" % (ORG, r["name"]), "--state", "open", "--limit", "1",
-                        "--search", "author:%s author:%s" % (NICK, BOT), "--json", "number")
-            reason = "open trusted issue" if n else None
+        reason = "pushed since %s" % since[:10] if r["pushedAt"] >= since else (
+            "open trusted issue" if r["name"] in with_issues else None)
         if reason:
             out.append({"name": r["name"], "pushedAt": r["pushedAt"], "reason": reason})
     return sorted(out, key=lambda r: r["name"])
@@ -287,33 +326,135 @@ def issue_type_for(body):
     return next((t for hint, t in TYPE_HINTS if hint in body), None)
 
 
+CACHE = os.path.expanduser("~/.local/state/flowscripter/sweep-cache.json")
+CACHE_TTL = timedelta(hours=24)
+PR_SUMMARY = """number url state title body isDraft updatedAt repository { name owner { login } }
+      reviewRequests(first: 3) { nodes { requestedReviewer { ... on User { login } } } }"""
+XREF_PAGE = """pageInfo { hasPreviousPage startCursor } nodes { ... on CrossReferencedEvent {
+    source { ... on PullRequest { %s } } } }"""
+# One issue with everything the sweep needs except comment bodies. Referencing PRs come from the issue's
+# cross-references: GitHub records one whenever a PR body mentions the issue, so no repo's PR list is read.
+ISSUE_FIELDS = """id number url state title updatedAt body author { login } repository { name isArchived isFork }
+  status { name } issueType { name } assignees(first: 10) { nodes { login } }
+  timelineItems(itemTypes: [CROSS_REFERENCED_EVENT], last: 100) { %s }""" % (XREF_PAGE % PR_SUMMARY)
 BOARD_QUERY = """query($cursor: String) { organization(login: "%s") { projectV2(number: %d) {
-  items(first: 100, after: $cursor) { pageInfo { hasNextPage endCursor } nodes {
+  items(first: 50, after: $cursor) { pageInfo { hasNextPage endCursor } nodes { id
     status: fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { name } }
-    content { ... on Issue { id number url state body repository { name } status { name } issueType { name }
-      assignees(first: 20) { nodes { login } } } } } } } } }""" % (ORG, PROJECT)
+    content { ... on Issue { %s } } } } } } }""" % (ORG, PROJECT, ISSUE_FIELDS)
+OPEN_ISSUES_QUERY = """query { %s }""" % " ".join(
+    """%s: search(type: ISSUE, first: 100, query: "org:%s is:issue is:open author:%s") {
+      nodes { ... on Issue { number repository { name isArchived isFork } } } }""" % (alias, ORG, login)
+    for alias, login in (("nick", NICK), ("bot", BOT)))
+META_QUERY = """query { organization(login: "%s") { planningStatuses(first: 20) { nodes { id name } }
+  projectV2(number: %d) { field(name: "Status") { ... on ProjectV2SingleSelectField { id options { id name } } } } } }""" % (ORG, PROJECT)
+OPEN_PRS_QUERY = """query { %s }""" % " ".join(
+    """%s: search(type: ISSUE, first: 100, query: "org:%s is:pr is:open author:%s") { issueCount nodes { ... on PullRequest {
+      number url title body isDraft headRefName mergeStateStatus reviewDecision updatedAt repository { name }
+      autoMergeRequest { enabledAt } assignees(first: 5) { nodes { login } }
+      reviewRequests(first: 3) { nodes { requestedReviewer { ... on User { login } } } }
+      commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } } }""" % (alias, ORG, login)
+    for alias, login in (("bot", BOT), ("nick", NICK)))
 
 
-def board_issues():
-    out, cursor = [], None
+def graphql(query, **variables):
+    args = ["api", "graphql", "-f", "query=" + query]
+    for k, v in variables.items():
+        if v is not None:
+            args += ["-f", "%s=%s" % (k, v)]
+    return gh_json(*args)["data"]
+
+
+def load_cache():
+    try:
+        with open(CACHE) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def save_cache(cache):
+    os.makedirs(os.path.dirname(CACHE), exist_ok=True)
+    tmp = CACHE + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(cache, f)
+    os.replace(tmp, CACHE)
+
+
+def fresh(entry, now=None):
+    now = now or datetime.now(timezone.utc)
+    return bool(entry) and parse_ts(entry.get("at", "1970-01-01T00:00:00Z")) > now - CACHE_TTL
+
+
+def meta():
+    """Status field id and option ids, and the org issue status ids, cached for CACHE_TTL."""
+    cache = load_cache()
+    if not fresh(cache.get("meta")):
+        org = graphql(META_QUERY)["organization"]
+        field = org["projectV2"]["field"]
+        cache["meta"] = {"at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                         "status_field_id": field["id"], "options": {o["name"]: o["id"] for o in field["options"]},
+                         "statuses": {s["name"]: s["id"] for s in org["planningStatuses"]["nodes"]}}
+        save_cache(cache)
+    return cache["meta"]
+
+
+_SNAPSHOT = None
+
+
+def snapshot():
+    """Every board card and every other open issue by Nick or the bot, read once per process.
+
+    Returns {"cards": {(repo, n): {item_id, status}}, "issues": {(repo, n): parse_issue()}}.
+    """
+    global _SNAPSHOT
+    if _SNAPSHOT is not None:
+        return _SNAPSHOT
+    cards, issues, cursor = {}, {}, None
     while True:
-        args = ["api", "graphql", "-f", "query=" + BOARD_QUERY] + (["-f", "cursor=" + cursor] if cursor else [])
-        items = gh_json(*args)["data"]["organization"]["projectV2"]["items"]
+        items = graphql(BOARD_QUERY, cursor=cursor)["organization"]["projectV2"]["items"]
         for n in items["nodes"]:
             c = n.get("content") or {}
             if c.get("id"):
-                out.append({"id": c["id"], "repo": c["repository"]["name"], "number": c["number"], "url": c["url"],
-                            "state": c["state"], "body": c.get("body"), "card": (n.get("status") or {}).get("name"),
-                            "badge": (c.get("status") or {}).get("name"), "type": (c.get("issueType") or {}).get("name"),
-                            "assignees": [a["login"] for a in c["assignees"]["nodes"]]})
+                i = parse_issue(complete_xrefs(c))
+                cards[(i["repo"], i["number"])] = {"item_id": n["id"], "status": (n.get("status") or {}).get("name")}
+                issues[(i["repo"], i["number"])] = i
         if not items["pageInfo"]["hasNextPage"]:
-            return out
+            break
         cursor = items["pageInfo"]["endCursor"]
+    found = graphql(OPEN_ISSUES_QUERY)
+    missing = sorted({(i["repository"]["name"], i["number"]) for alias in ("nick", "bot") for i in found[alias]["nodes"]
+                      if i and not i["repository"]["isArchived"] and not i["repository"]["isFork"]} - set(issues))
+    for k, i in fetch_issues(missing).items():
+        issues[k] = i
+    _SNAPSHOT = {"cards": cards, "issues": issues}
+    return _SNAPSHOT
 
 
-def planning_statuses():
-    q = 'query { organization(login: "%s") { planningStatuses(first: 20) { nodes { id name } } } }' % ORG
-    return {s["name"]: s["id"] for s in gh_json("api", "graphql", "-f", "query=" + q)["data"]["organization"]["planningStatuses"]["nodes"]}
+def complete_xrefs(c):
+    """Page back through an issue's cross-references when it has more than one page of them."""
+    page = c["timelineItems"]
+    while page["pageInfo"]["hasPreviousPage"]:
+        q = ('query($cursor: String) { node(id: "%s") { ... on Issue { timelineItems(itemTypes: [CROSS_REFERENCED_EVENT], '
+             'last: 100, before: $cursor) { %s } } } }' % (c["id"], XREF_PAGE % PR_SUMMARY))
+        page = graphql(q, cursor=page["pageInfo"]["startCursor"])["node"]["timelineItems"]
+        c["timelineItems"]["nodes"] = page["nodes"] + c["timelineItems"]["nodes"]
+    return c
+
+
+def fetch_issues(keys, extra=""):
+    """Several issues in one query, as {(repo, n): parse_issue()}. extra adds fields to each issue."""
+    out = {}
+    for start in range(0, len(keys), 20):
+        chunk = keys[start:start + 20]
+        q = "query { %s }" % " ".join(
+            'i%d: repository(owner: "%s", name: "%s") { issue(number: %d) { %s %s } }' % (n, ORG, repo, num, ISSUE_FIELDS, extra)
+            for n, (repo, num) in enumerate(chunk))
+        data = graphql(q)
+        for n, key in enumerate(chunk):
+            c = (data.get("i%d" % n) or {}).get("issue")
+            if c:
+                out[key] = dict(parse_issue(complete_xrefs(c)), raw=c)
+    return out
 
 
 def set_badge(issue_id, name, statuses):
@@ -321,24 +462,29 @@ def set_badge(issue_id, name, statuses):
     gh("api", "graphql", "-f", "query=" + q, "-f", "i=" + issue_id, "-f", "s=" + statuses[name])
 
 
+def open_cards():
+    s = snapshot()
+    return [(s["cards"][k], i) for k, i in s["issues"].items() if k in s["cards"] and i["state"] == "OPEN"]
+
+
 def cmd_badges(apply=False):
-    statuses = planning_statuses() if apply else None
+    statuses = meta()["statuses"] if apply else None
     out = []
-    for i in board_issues():
-        want = badge_for(i["card"])
-        if i["state"] != "OPEN" or not want or i["badge"] == want:
+    for card, i in open_cards():
+        want = badge_for(card["status"])
+        if not want or i["badge"] == want:
             continue
         if apply:
             set_badge(i["id"], want, statuses)
-        out.append({"issue": "%s#%s" % (i["repo"], i["number"]), "card": i["card"], "from": i["badge"], "to": want})
+        out.append({"issue": "%s#%s" % (i["repo"], i["number"]), "card": card["status"], "from": i["badge"], "to": want})
     return {"applied": apply, "changes": out}
 
 
 def cmd_types(apply=False):
     out = []
-    for i in board_issues():
+    for card, i in open_cards():
         want = issue_type_for(i["body"])
-        if i["state"] != "OPEN" or i["type"] or not want:
+        if i["type"] or not want:
             continue
         if apply:
             gh("api", "-X", "PATCH", "repos/%s/%s/issues/%s" % (ORG, i["repo"], i["number"]), "-f", "type=" + want)
@@ -347,11 +493,9 @@ def cmd_types(apply=False):
 
 
 def cmd_assignees(apply=False):
-    issues = [i for i in board_issues() if i["state"] == "OPEN"]
-    refs = index_refs(sum((repo_prs(r) for r in sorted({i["repo"] for i in issues if i["card"] in ("Spec", "Plan")})), []))
     out = []
-    for i in issues:
-        want = assignee_for(i["card"], has_ready_pr(refs.get((i["repo"], i["number"]), [])))
+    for card, i in open_cards():
+        want = assignee_for(card["status"], has_ready_pr(i["prs"]))
         if want == "skip":
             continue
         ours = [a for a in i["assignees"] if a in (NICK, BOT)]
@@ -359,33 +503,44 @@ def cmd_assignees(apply=False):
             continue
         if apply:
             set_assignee(i["repo"], i["number"], i["assignees"], want)
-        out.append({"issue": "%s#%s" % (i["repo"], i["number"]), "card": i["card"], "from": ours, "to": want})
+        out.append({"issue": "%s#%s" % (i["repo"], i["number"]), "card": card["status"], "from": ours, "to": want})
     return {"applied": apply, "changes": out}
 
 
+def cmd_reconcile(apply=False):
+    return {"badges": cmd_badges(apply), "types": cmd_types(apply), "assignees": cmd_assignees(apply)}
+
+
+PROJECT_ITEMS = """projectItems(first: 10) { nodes { id project { number }
+  status: fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { name } } } }"""
+
+
 def cmd_move(repo, number, to, by="sweep", reason=""):
-    board = cmd_board()
-    to = next((name for name in board["options"] if name.casefold() == to.casefold()), None) or \
-        sys.exit("no Status option %r; options: %s" % (to, ", ".join(board["options"])))
-    option = board["options"][to]
-    issue = gh_json("api", "graphql", "-f", "query=query { repository(owner: \"%s\", name: \"%s\") { issue(number: %d) "
-                    "{ id url state assignees(first: 20) { nodes { login } } } } }" % (ORG, repo, int(number)))["data"]["repository"]["issue"]
-    card = next((c for c in board["cards"] if c["repo"] == repo and str(c["number"]) == str(number)), None)
-    item = card["item_id"] if card else gh_json("project", "item-add", str(PROJECT), "--owner", ORG,
-                                                   "--url", issue["url"], "--format", "json")["id"]
-    gh("project", "item-edit", "--id", item, "--project-id", PROJECT_ID, "--field-id", board["status_field_id"],
-       "--single-select-option-id", option)
-    want = badge_for(to)
-    turn = None
+    m = meta()
+    to = next((name for name in m["options"] if name.casefold() == to.casefold()), None) or \
+        sys.exit("no Status option %r; options: %s" % (to, ", ".join(m["options"])))
+    issue = fetch_issues([(repo, int(number))], PROJECT_ITEMS).get((repo, int(number))) or \
+        sys.exit("no issue %s#%s" % (repo, number))
+    item = next((n for n in issue["raw"]["projectItems"]["nodes"] if n["project"]["number"] == PROJECT), None)
+    if item is None:
+        q = "mutation($p: ID!, $c: ID!) { addProjectV2ItemById(input: {projectId: $p, contentId: $c}) { item { id } } }"
+        item_id = gh_json("api", "graphql", "-f", "query=" + q, "-f", "p=" + PROJECT_ID, "-f", "c=" + issue["id"])[
+            "data"]["addProjectV2ItemById"]["item"]["id"]
+    else:
+        item_id = item["id"]
+    q = ("mutation($p: ID!, $i: ID!, $f: ID!, $o: String!) { updateProjectV2ItemFieldValue(input: {projectId: $p, "
+         "itemId: $i, fieldId: $f, value: {singleSelectOptionId: $o}}) { clientMutationId } }")
+    gh("api", "graphql", "-f", "query=" + q, "-f", "p=" + PROJECT_ID, "-f", "i=" + item_id,
+       "-f", "f=" + m["status_field_id"], "-f", "o=" + m["options"][to])
+    want, turn = badge_for(to), None
     if issue["state"] == "OPEN":
-        if want:
-            set_badge(issue["id"], want, planning_statuses())
-        open_pr = to in ("Spec", "Plan") and has_ready_pr(index_refs(repo_prs(repo)).get((repo, int(number)), []))
-        turn = assignee_for(to, open_pr)
+        if want and issue["badge"] != want:
+            set_badge(issue["id"], want, m["statuses"])
+        turn = assignee_for(to, has_ready_pr(issue["prs"]))
         if turn != "skip":
-            set_assignee(repo, number, [a["login"] for a in issue["assignees"]["nodes"]], turn)
+            set_assignee(repo, number, issue["assignees"], turn)
     rec = {"ts": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "issue": "%s#%s" % (repo, number),
-           "from": card["status"] if card else None, "to": to, "by": by, "reason": reason}
+           "from": ((item or {}).get("status") or {}).get("name"), "to": to, "by": by, "reason": reason}
     os.makedirs(os.path.dirname(METRICS), exist_ok=True)
     with open(METRICS, "a") as f:
         f.write(json.dumps(rec) + "\n")
@@ -393,18 +548,31 @@ def cmd_move(repo, number, to, by="sweep", reason=""):
 
 
 def cmd_board():
-    fields = gh_json("project", "field-list", str(PROJECT), "--owner", ORG, "--format", "json")["fields"]
-    status = next(f for f in fields if f["name"] == "Status")
-    items = gh_json("project", "item-list", str(PROJECT), "--owner", ORG, "--format", "json", "--limit", "1000")["items"]
-    cards = []
-    for it in items:
-        c = it.get("content") or {}
-        if c.get("type") != "Issue":
-            continue
-        cards.append({"item_id": it["id"], "repo": c["repository"].split("/")[-1], "number": c["number"],
-                      "url": c["url"], "status": it.get("status")})
-    return {"project_id": PROJECT_ID, "status_field_id": status["id"],
-            "options": {o["name"]: o["id"] for o in status["options"]}, "cards": cards}
+    m, s = meta(), snapshot()
+    cards = [{"item_id": c["item_id"], "repo": k[0], "number": k[1], "url": s["issues"][k]["url"], "status": c["status"]}
+             for k, c in sorted(s["cards"].items())]
+    return {"project_id": PROJECT_ID, "status_field_id": m["status_field_id"], "options": m["options"], "cards": cards}
+
+
+def cmd_prs():
+    """Open PRs by the bot and by Nick across the org, with what the sweep checks on each."""
+    data = graphql(OPEN_PRS_QUERY)
+    out, truncated = [], []
+    for alias, login in (("bot", BOT), ("nick", NICK)):
+        if data[alias]["issueCount"] > len(data[alias]["nodes"]):
+            truncated.append(login)
+        for p in data[alias]["nodes"]:
+            repo = p["repository"]["name"]
+            rollup = ((p["commits"]["nodes"] or [{}])[0].get("commit") or {}).get("statusCheckRollup") or {}
+            out.append({"repo": repo, "number": p["number"], "url": p["url"], "title": p["title"], "author": login,
+                        "draft": p["isDraft"], "branch": p["headRefName"], "merge_state": p["mergeStateStatus"],
+                        "review_decision": p["reviewDecision"], "checks": rollup.get("state"),
+                        "auto_merge": p["autoMergeRequest"] is not None, "updated": p["updatedAt"],
+                        "assignees": [a["login"] for a in p["assignees"]["nodes"]],
+                        "nick_requested": any((r.get("requestedReviewer") or {}).get("login") == NICK
+                                              for r in p["reviewRequests"]["nodes"]),
+                        "refs": ["%s#%s" % r for r in sorted(pr_refs(repo, p.get("body")))]})
+    return {"prs": sorted(out, key=lambda p: (p["repo"], p["number"])), "truncated": truncated}
 
 
 def issue_comments(repo, number):
@@ -425,86 +593,62 @@ def pr_activity(repo, number):
     return out
 
 
-def referencing_prs(repo, number):
-    """PRs in any flowscripter repo whose body has Refs #N (same repo) or Refs flowscripter/<repo>#N.
-
-    Uses two search calls, so callers that look up many issues use repo_prs and index_refs instead.
-    """
-    found = [dict(p, repo=repo) for p in
-             gh_json("pr", "list", "-R", "%s/%s" % (ORG, repo), "--state", "all", "--search", "#%s" % number,
-                     "--json", PR_FIELDS, "--limit", "100") or []]
-    listed = {(p["repo"], p["number"]) for p in found}
-    for p in gh_json("search", "prs", "--owner", ORG, "%s#%s" % (repo, number), "--json", SEARCH_PR_FIELDS,
-                     "--limit", "100") or []:
-        p = dict(p, repo=p["repository"]["name"])
-        if (p["repo"], p["number"]) not in listed and (repo, int(number)) in pr_refs(p["repo"], p.get("body")):
-            p.update(gh_json("pr", "view", str(p["number"]), "-R", "%s/%s" % (ORG, p["repo"]),
-                             "--json", "reviewRequests") or {})
-            found.append(p)
-    out, seen = [], set()
-    for p in index_refs(found).get((repo, int(number)), []):
-        if (p["repo"], p["number"]) not in seen:
-            seen.add((p["repo"], p["number"]))
-            out.append(p)
-    return out
-
-
-def repo_prs(repo):
-    """Every PR in a repo, any state, listed without the search API."""
-    return [dict(p, repo=repo) for p in
-            gh_json("pr", "list", "-R", "%s/%s" % (ORG, repo), "--state", "all", "--limit", "1000",
-                    "--json", PR_FIELDS) or []]
-
-
-def cmd_thread(repo, number, refs=None):
-    """refs: an index_refs() index to look up referencing PRs in, or None to search for them."""
-    i = gh_json("api", "repos/%s/%s/issues/%s" % (ORG, repo, number))
-    issue = {"repo": repo, "number": int(number), "title": i["title"], "author": i["user"]["login"],
-             "state": i["state"].upper(), "url": i["html_url"], "body": i["body"] or ""}
+def cmd_thread(repo, number, issue=None):
+    """issue: a parse_issue() record with its referencing PRs, or None to read it."""
+    if issue is None:
+        issue = fetch_issues([(repo, int(number))]).get((repo, int(number)))
+        if issue is None:
+            sys.exit("no issue %s#%s" % (repo, number))
+    out = {"repo": repo, "number": int(number), "title": issue["title"], "author": issue["author"],
+           "state": issue["state"], "url": issue["url"], "body": issue["body"]}
     on_issue = issue_comments(repo, number)
     everything = list(on_issue)
-    prs = referencing_prs(repo, number) if refs is None else [dict(p) for p in refs.get((repo, int(number)), [])]
+    prs = [{k: v for k, v in p.items() if k != "updated"} for p in issue["prs"]]
     for p in prs:
         activity = pr_activity(p["repo"], p["number"])
         everything += activity
         p["activity"] = [redact(c) for c in activity]
     facts = summarize(everything)
-    if issue["author"] not in TRUSTED:
-        issue["body"] = None
-    return {"issue": issue, "comments": [redact(c) for c in on_issue], "prs": prs, "facts": facts}
+    if out["author"] not in TRUSTED:
+        out["body"] = None
+    return {"issue": out, "comments": [redact(c) for c in on_issue], "prs": prs, "facts": facts}
+
+
+def cached_thread(issue, cache, stats):
+    """cmd_thread for issue, reused from cache while thread_key(issue) is unchanged and the entry is fresh."""
+    name, key = "%s#%s" % (issue["repo"], issue["number"]), thread_key(issue)
+    entry = cache.setdefault("threads", {}).get(name)
+    if entry and entry.get("key") == key and fresh(entry):
+        stats["cached"] += 1
+        return entry["thread"]
+    t = cmd_thread(issue["repo"], issue["number"], issue)
+    cache["threads"][name] = {"key": key, "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "thread": t}
+    stats["read"] += 1
+    return t
 
 
 def cmd_transitions():
-    board = cmd_board()
-    cards = {(c["repo"], c["number"]): c for c in board["cards"]}
-    moves = []
-    seen = set()
-    scope = [r["name"] for r in cmd_scope()]
-    for repo in scope:
-        for author in (NICK, BOT):
-            for i in gh_json("issue", "list", "-R", "%s/%s" % (ORG, repo), "--state", "open", "--author", author,
-                             "--limit", "200", "--json", "number") or []:
-                seen.add((repo, i["number"]))
-    for c in board["cards"]:
-        if c["status"] != "Done":
-            seen.add((c["repo"], c["number"]))
-    prs = []
-    for repo in sorted(set(scope) | {r for r, _ in seen}):
-        prs += repo_prs(repo)
-    refs = index_refs(prs)
-    for repo, number in sorted(seen):
-        t = cmd_thread(repo, number, refs)
-        card = cards.get((repo, number))
-        m = transition(card, t["issue"], t["facts"], t["prs"])
-        if m:
-            if m["to"]:
-                m["option_id"] = next((oid for name, oid in board["options"].items()
-                                       if name.casefold() == m["to"].casefold()), None)
-            moves.append(dict(m, issue="%s#%s" % (repo, number), url=t["issue"]["url"],
-                              **({"from": card["status"]} if card else {"from": None}),
+    m, s, cache = meta(), snapshot(), load_cache()
+    stats = {"cached": 0, "read": 0}
+    moves, keep = [], set()
+    for k, issue in sorted(s["issues"].items()):
+        card = s["cards"].get(k)
+        if card and card["status"] == "Done":
+            continue
+        if not card and (issue["state"] != "OPEN" or issue["author"] not in TRUSTED):
+            continue
+        keep.add("%s#%s" % k)
+        t = cached_thread(issue, cache, stats)
+        mv = transition(card, t["issue"], t["facts"], t["prs"])
+        if mv:
+            if mv["to"]:
+                mv["option_id"] = m["options"].get(mv["to"])
+            moves.append(dict(mv, issue="%s#%s" % k, url=issue["url"], **{"from": card["status"] if card else None},
                               item_id=card["item_id"] if card else None,
                               untrusted_authors=t["facts"]["untrusted_authors"]))
-    return {"options": board["options"], "status_field_id": board["status_field_id"], "moves": moves}
+    cache["threads"] = {n: e for n, e in cache.get("threads", {}).items() if n in keep}
+    save_cache(cache)
+    return {"options": m["options"], "status_field_id": m["status_field_id"], "moves": moves, "threads": stats}
 
 
 def cmd_release(repo):
@@ -532,7 +676,30 @@ def cmd_metrics(path=METRICS):
         return stage_metrics([json.loads(line) for line in f if line.strip()])
 
 
+def rate_limited(e):
+    """The error to print instead of a partial result. /rate_limit itself doesn't count against the limits."""
+    out = {"error": "rate_limited", "message": str(e)}
+    try:
+        r = gh_json("api", "rate_limit")["resources"]
+        for name in ("graphql", "core"):
+            out[name] = {"remaining": r[name]["remaining"],
+                         "reset": datetime.fromtimestamp(r[name]["reset"], timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+        if r["graphql"]["remaining"] > 100:
+            out["note"] = "hourly budget left, so this is GitHub's per-minute limit: retry in a few minutes"
+    except RuntimeError:
+        pass
+    return out
+
+
 def main(argv):
+    try:
+        return run(argv)
+    except RateLimited as e:
+        print(json.dumps(rate_limited(e), indent=2))
+        return 3
+
+
+def run(argv):
     if not argv:
         print(__doc__)
         return 2
@@ -557,6 +724,10 @@ def main(argv):
         res = cmd_types(bool(args))
     elif cmd == "assignees" and args in ([], ["--apply"]):
         res = cmd_assignees(bool(args))
+    elif cmd == "reconcile" and args in ([], ["--apply"]):
+        res = cmd_reconcile(bool(args))
+    elif cmd == "prs":
+        res = cmd_prs()
     elif cmd == "release" and len(args) == 1:
         res = cmd_release(args[0])
     elif cmd == "metrics":
