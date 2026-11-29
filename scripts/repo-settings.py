@@ -10,11 +10,14 @@ Uses the gh CLI for all GitHub access (authenticate with GH_TOKEN or gh auth log
 Exit codes: 0 clean (warnings allowed), 1 drift found, 2 usage or auth error.
 """
 import argparse
+import importlib.util
 import json
 import os
 import re
 import subprocess
 import sys
+import tempfile
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -298,6 +301,7 @@ def audit_repo(name):
         f.append(("warn", "unable to read rulesets: %s" % e))
     f += restricted_findings(name)
     f += pages_findings(name, rtype)
+    f += badges_findings(name, rtype)
     return {"repo": name, "type": rtype, "findings": f}
 
 
@@ -413,6 +417,58 @@ def apply_pages(name, rtype, dry_run):
             run_call("PUT", path, {"build_type": "workflow"}, dry_run)
 
 
+def badges_findings(name, rtype):
+    """Every project type's release workflow publishes the README badges to the orphan `badges` branch."""
+    if rtype not in TYPES:
+        return []
+    rc, out, err = gh(["api", "repos/%s/%s/branches/badges" % (ORG, name)])
+    if rc == 0:
+        return []
+    if "404" in err or "Not Found" in out + err:
+        return [("drift", "no badges branch, so the README badges are broken; apply publishes placeholder badges")]
+    return [("warn", "unable to read the badges branch: " + ((err.strip().splitlines() or ["?"])[0]))]
+
+
+def load_badges():
+    path = os.path.join(HERE, "..", "actions", "publish-badges", "badges.py")
+    spec = importlib.util.spec_from_file_location("badges", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def apply_badges(name, rtype, dry_run, fresh=False):
+    """Publish placeholder badges where the branch is missing: the latest release (or `unreleased`) and
+    coverage n/a. The next release overwrites them with real values."""
+    if fresh:
+        for _ in range(20):
+            if gh(["api", "repos/%s/%s/branches/main" % (ORG, name)])[0] == 0:
+                break
+            time.sleep(3)
+    elif not badges_findings(name, rtype):
+        return
+    rc, out, _ = gh(["api", "repos/%s/%s/releases/latest" % (ORG, name), "--jq", ".tag_name"])
+    version = out.strip() if rc == 0 and out.strip() else "unreleased"
+    docs_url = "https://%s.github.io/%s/index.html" % (ORG, name) if TYPES[rtype].get("pages") else ""
+    print("%spublish badges %s to %s/%s badges branch" % ("[dry-run] " if dry_run else "", version, ORG, name))
+    if dry_run:
+        return
+    badges = load_badges()
+    with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as out_dir:
+        for f in ("package.json", "Cargo.toml", "LICENSE"):
+            rc, text, _ = gh(["api", "repos/%s/%s/contents/%s" % (ORG, name, f), "-H", "Accept: application/vnd.github.raw"])
+            if rc == 0:
+                with open(os.path.join(root, f), "w", encoding="utf-8") as fh:
+                    fh.write(text)
+        badges.write_badges(out_dir, version, "", docs_url, root)
+        token = subprocess.run(["gh", "auth", "token"], capture_output=True, text=True, check=True).stdout.strip()
+        try:
+            badges.publish(out_dir, "https://github.com/%s/%s.git" % (ORG, name), token)
+        except subprocess.CalledProcessError:
+            state = "it exists now" if not badges_findings(name, rtype) else "it is still missing"
+            print("warning: pushing the badges branch of %s failed, and %s" % (name, state))
+
+
 def apply_repo(name, rtype, dry_run, fresh=False):
     """fresh=True means the repo was just created: skip reading current state."""
     checks = required_checks(name, rtype)
@@ -437,6 +493,8 @@ def apply_repo(name, rtype, dry_run, fresh=False):
         print("ruleset already matches")
     apply_restricted(name, dry_run)
     apply_pages(name, rtype, dry_run)
+    if rtype in TYPES:
+        apply_badges(name, rtype, dry_run, fresh)
 
 
 def cmd_apply(args):
