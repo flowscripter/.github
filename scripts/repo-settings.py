@@ -462,7 +462,11 @@ def apply_badges(name, rtype, dry_run, fresh=False):
                     fh.write(text)
         badges.write_badges(out_dir, version, "", docs_url, root)
         token = subprocess.run(["gh", "auth", "token"], capture_output=True, text=True, check=True).stdout.strip()
-        badges.publish(out_dir, "https://github.com/%s/%s.git" % (ORG, name), token)
+        try:
+            badges.publish(out_dir, "https://github.com/%s/%s.git" % (ORG, name), token)
+        except subprocess.CalledProcessError:
+            state = "it exists now" if not badges_findings(name, rtype) else "it is still missing"
+            print("warning: pushing the badges branch of %s failed, and %s" % (name, state))
 
 
 def apply_repo(name, rtype, dry_run, fresh=False):
