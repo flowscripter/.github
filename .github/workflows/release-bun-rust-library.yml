@@ -165,7 +165,7 @@ jobs:
     needs:
       - release
       - check
-    if: needs.release.outputs.tag != ''
+    if: ${{ !cancelled() && needs.release.outputs.tag != '' }}
     permissions:
       contents: read
     steps:
