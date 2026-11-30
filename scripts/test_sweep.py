@@ -76,6 +76,18 @@ class Summarize(unittest.TestCase):
                              c("vectronic-claude", "2026-11-02T00:00:00Z", "Blocked on a new repo")])
         self.assertFalse(f["decided_in_session"])
 
+    def test_decided_bold_heading(self):
+        f = sweep.summarize([c("vectronic-claude", "2026-11-01T00:00:00Z", "**Decided with Nick in session:** do it " + M)])
+        self.assertTrue(f["decided_in_session"])
+
+    def test_decided_quoted_is_not_a_decision(self):
+        body = 'PR #36 makes the changes from the "Decided with Nick in session" comment above.\n\n**For Nick:** approve #36 ' + M
+        self.assertFalse(sweep.summarize([c("vectronic-claude", "2026-11-01T00:00:00Z", body)])["decided_in_session"])
+
+    def test_decided_with_for_nick_line_is_not_a_decision(self):
+        body = "**Decided with Nick in session:** do it\n\n**For Nick:** approve #36 " + M
+        self.assertFalse(sweep.summarize([c("vectronic-claude", "2026-11-01T00:00:00Z", body)])["decided_in_session"])
+
 
 class Redact(unittest.TestCase):
     def test_untrusted_text_removed(self):
@@ -180,6 +192,19 @@ class Transition(unittest.TestCase):
     def test_plan_pr_open_stays(self):
         prs = [self.pr("docs(spec): slug", "MERGED"), self.pr("docs(plan): slug", "OPEN")]
         self.assertIsNone(sweep.transition({"status": "Plan"}, issue(), self.facts(), prs))
+
+    def test_review_quoted_decision_waits_on_nick(self):
+        body = 'PR #36 makes the changes from the "Decided with Nick in session" comment above.\n\n**For Nick:** approve #36'
+        self.assertIsNone(sweep.transition({"status": "Review"}, issue(), self.facts(c("vectronic-claude", "2026-11-01T00:00:00Z", body))))
+
+    def test_in_progress_decision_without_open_pr_is_fix(self):
+        f = self.facts(c("vectronic-claude", "2026-11-01T00:00:00Z", "**Decided with Nick in session:** do it"))
+        m = sweep.transition({"status": "In Progress"}, issue(), f, [self.pr("fix: thing", "MERGED")])
+        self.assertEqual((m["to"], m["report"]), (None, "fix"))
+
+    def test_in_progress_decision_with_open_pr_left_to_model(self):
+        f = self.facts(c("vectronic-claude", "2026-11-01T00:00:00Z", "**Decided with Nick in session:** do it"))
+        self.assertIsNone(sweep.transition({"status": "In Progress"}, issue(), f, [self.pr("fix: thing", "OPEN")]))
 
     def test_in_progress_left_to_model(self):
         self.assertIsNone(sweep.transition({"status": "In Progress"}, issue(), self.facts(c("vectronic-claude", "2026-11-01T00:00:00Z"))))
