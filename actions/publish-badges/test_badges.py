@@ -69,7 +69,7 @@ class PublishTests(unittest.TestCase):
                 os.mkdir(out)
                 names = badges.write_badges(out, "v1.0.0", coverage, docs, tmp)
                 badges.publish(out, remote)
-            self.assertEqual(names, ["coverage.svg", "license.svg", "version.svg"])
+            self.assertEqual(names, ["coverage.md", "coverage.svg", "license.svg", "version.svg"])
             log = subprocess.run(
                 ["git", "-C", remote, "rev-list", "--count", "badges"], capture_output=True, text=True, check=True
             )
@@ -77,7 +77,7 @@ class PublishTests(unittest.TestCase):
             files = subprocess.run(
                 ["git", "-C", remote, "ls-tree", "--name-only", "badges"], capture_output=True, text=True, check=True
             )
-            self.assertEqual(files.stdout.split(), ["coverage.svg", "license.svg", "version.svg"])
+            self.assertEqual(files.stdout.split(), ["coverage.md", "coverage.svg", "license.svg", "version.svg"])
             content = subprocess.run(
                 ["git", "-C", remote, "show", "badges:coverage.svg"], capture_output=True, text=True, check=True
             )
@@ -86,7 +86,20 @@ class PublishTests(unittest.TestCase):
     def test_docs_badge_written_when_docs_url_set(self):
         with tempfile.TemporaryDirectory() as tmp:
             names = badges.write_badges(tmp, "v2.0.0", "90.0", "https://example.org/", tmp)
-            self.assertEqual(names, ["coverage.svg", "docs.svg", "license.svg", "version.svg"])
+            self.assertEqual(names, ["coverage.md", "coverage.svg", "docs.svg", "license.svg", "version.svg"])
+
+
+class CoveragePageTests(unittest.TestCase):
+    def test_links_the_run(self):
+        page = badges.coverage_page("v1.2.3", "87.5", "https://github.com/o/r/actions/runs/42")
+        self.assertIn("**87.5%**", page)
+        self.assertIn("v1.2.3", page)
+        self.assertIn("(https://github.com/o/r/actions/runs/42)", page)
+
+    def test_placeholder_without_run(self):
+        page = badges.coverage_page("unreleased", "", "")
+        self.assertIn("n/a", page)
+        self.assertIn("No release run", page)
 
 
 if __name__ == "__main__":
