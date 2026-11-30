@@ -137,6 +137,24 @@ class Transition(unittest.TestCase):
                                                                         c("vectronic", "2026-11-02T00:00:00Z", "/revise code tidy")))
         self.assertEqual((m["to"], m["report"]), ("In Progress", "revise"))
 
+    def merged_pr(self, state="MERGED", updated="2026-11-03T00:00:00Z"):
+        return {"repo": "example-cli", "number": 7, "state": state, "title": "docs: x", "url": "u7", "updated": updated}
+
+    def test_review_with_all_prs_merged_reports_verify(self):
+        bot = c("vectronic-claude", "2026-11-01T00:00:00Z", "**For Nick:** approve u7")
+        m = sweep.transition({"status": "Review"}, issue(), self.facts(bot), [self.merged_pr()])
+        self.assertEqual((m["to"], m["report"]), (None, "verify"))
+
+    def test_review_with_open_pr_does_not_verify(self):
+        bot = c("vectronic-claude", "2026-11-01T00:00:00Z", "**For Nick:** approve u7")
+        prs = [self.merged_pr(), dict(self.merged_pr("OPEN"), number=8)]
+        self.assertIsNone(sweep.transition({"status": "Review"}, issue(), self.facts(bot), prs))
+
+    def test_review_with_newest_pr_closed_does_not_verify(self):
+        bot = c("vectronic-claude", "2026-11-01T00:00:00Z", "**For Nick:** approve u7")
+        prs = [self.merged_pr(), dict(self.merged_pr("CLOSED", "2026-11-04T00:00:00Z"), number=8)]
+        self.assertIsNone(sweep.transition({"status": "Review"}, issue(), self.facts(bot), prs))
+
     def test_review_without_for_nick_line(self):
         m = sweep.transition({"status": "Review"}, issue(), self.facts(c("vectronic-claude", "2026-11-01T00:00:00Z", "PR opened")))
         self.assertEqual((m["to"], m["report"]), (None, "for-nick"))
