@@ -190,6 +190,8 @@ def transition(card, issue, facts, prs=()):
             return {"to": "Review", "report": "fix" if facts["nick_last_word"] else None, "reason": "bot proposal"}
         return None
     if status == "Backlog":
+        if issue.get("open_blockers") and facts["latest_command"] != "go":
+            return None
         if facts["latest_command"] == "go" or not facts["bot_commented"]:
             return {"to": None, "report": "pickup", "reason": "/go" if facts["latest_command"] == "go" else "not picked up yet"}
         return None
@@ -254,6 +256,7 @@ def parse_issue(c):
             "title": c["title"], "updated": c["updatedAt"], "body": c.get("body") or "",
             "author": (c.get("author") or {}).get("login"), "badge": (c.get("status") or {}).get("name"),
             "type": (c.get("issueType") or {}).get("name"), "assignees": [a["login"] for a in c["assignees"]["nodes"]],
+            "open_blockers": (c.get("issueDependenciesSummary") or {}).get("blockedBy") or 0,
             "prs": index_refs(prs).get((repo, c["number"]), [])}
 
 
@@ -345,6 +348,7 @@ XREF_PAGE = """pageInfo { hasPreviousPage startCursor } nodes { ... on CrossRefe
 # cross-references: GitHub records one whenever a PR body mentions the issue, so no repo's PR list is read.
 ISSUE_FIELDS = """id number url state title updatedAt body author { login } repository { name isArchived isFork }
   status { name } issueType { name } assignees(first: 10) { nodes { login } }
+  issueDependenciesSummary { blockedBy }
   timelineItems(itemTypes: [CROSS_REFERENCED_EVENT], last: 100) { %s }""" % (XREF_PAGE % PR_SUMMARY)
 BOARD_QUERY = """query($cursor: String) { organization(login: "%s") { projectV2(number: %d) {
   items(first: 50, after: $cursor) { pageInfo { hasNextPage endCursor } nodes { id
@@ -648,7 +652,7 @@ def cmd_transitions():
             continue
         keep.add("%s#%s" % k)
         t = cached_thread(issue, cache, stats)
-        mv = transition(card, t["issue"], t["facts"], t["prs"])
+        mv = transition(card, dict(t["issue"], open_blockers=issue["open_blockers"]), t["facts"], t["prs"])
         if mv:
             if mv["to"]:
                 mv["option_id"] = m["options"].get(mv["to"])
@@ -657,7 +661,16 @@ def cmd_transitions():
                               untrusted_authors=t["facts"]["untrusted_authors"]))
     cache["threads"] = {n: e for n, e in cache.get("threads", {}).items() if n in keep}
     save_cache(cache)
-    return {"options": m["options"], "status_field_id": m["status_field_id"], "moves": moves, "threads": stats}
+    return {"options": m["options"], "status_field_id": m["status_field_id"], "moves": moves, "threads": stats,
+            "security_next": security_next()}
+
+
+def security_next():
+    """The next due security scan as `<repo> <effort> <scan dir>`, or `none: <why>`. The sweep reports it when idle."""
+    r = subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "security-audit.py"), "next"],
+                       capture_output=True, text=True, timeout=120)
+    out = (r.stdout.strip().splitlines() or [""])[0]
+    return out if r.returncode == 0 and out else "none: security-audit.py next failed: " + (r.stderr.strip().splitlines() or ["?"])[-1]
 
 
 def cmd_release(repo):
