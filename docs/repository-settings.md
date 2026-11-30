@@ -12,7 +12,7 @@ Every non-archived repository in the org follows the same settings:
 * the GitHub description equal to the description in `package.json`, or `Cargo.toml` for a rust-library repo (see [Description](repository-layout.md#description))
 * the `agent-config` check (part of `lint-pr-message`), which fails a PR that adds agent configuration other than `CLAUDE.md` and `.claude/skills/`, or that changes agent instructions when it was not opened by `vectronic` or `vectronic-claude`.
 
-Third-party actions in the shared workflows and actions are pinned to commit SHAs, and Dependabot keeps the pins current. Dependency-update PRs are opened by `vectronic-claude` with auto-merge on, so they merge once Nick approves them.
+Third-party actions in the shared workflows and actions are pinned to commit SHAs, and Dependabot keeps the pins current. Dependency-update PRs are opened by `vectronic-claude` with auto-merge on, so they merge once Nick approves them. A Bun update that changes only `@flowscripter/*` packages in `package.json` and `bun.lock` is approved by the workflow itself (`actions/approve-flowscripter-updates`), so it merges as soon as its checks pass. This needs the org setting "Allow GitHub Actions to create and approve pull requests".
 
 The type of an existing repo is inferred from the `validate-*-pr` workflow it calls. `scripts/repo-types.json` holds the required checks for each repository type:
 

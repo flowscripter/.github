@@ -51,3 +51,9 @@ jobs:
         env:
           PR: ${{ steps.create-pr.outputs.pull-request-number }}
           GH_TOKEN: ${{ secrets.CREATE_PR_TOKEN }}
+      - name: Approve flowscripter-only updates
+        if: steps.install.outcome == 'success' && steps.create-pr.outputs.pull-request-number != ''
+        uses: flowscripter/.github/actions/approve-flowscripter-updates@v1
+        with:
+          pull-request: ${{ steps.create-pr.outputs.pull-request-number }}
+          token: ${{ github.token }}
