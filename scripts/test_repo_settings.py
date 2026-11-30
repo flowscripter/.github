@@ -82,5 +82,17 @@ class RulesetFindings(unittest.TestCase):
         self.assertEqual([f for f in rs.ruleset_findings(body, checks) if f[0] == "drift"], [])
 
 
+
+class ManifestDescription(unittest.TestCase):
+    def test_package_json_wins(self):
+        self.assertEqual(rs.manifest_description('{"description": " A lib "}', 'description = "crate"'), "A lib")
+
+    def test_cargo_when_no_package_json(self):
+        self.assertEqual(rs.manifest_description(None, '[package]\nname = "x"\ndescription = "A crate"\n'), "A crate")
+
+    def test_none_when_missing(self):
+        self.assertIsNone(rs.manifest_description('{"name": "x"}', None))
+
+
 if __name__ == "__main__":
     unittest.main()

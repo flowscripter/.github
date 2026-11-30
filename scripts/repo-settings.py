@@ -302,6 +302,7 @@ def audit_repo(name):
     f += restricted_findings(name)
     f += pages_findings(name, rtype)
     f += badges_findings(name, rtype)
+    f += description_findings(name, rtype)
     return {"repo": name, "type": rtype, "findings": f}
 
 
@@ -417,6 +418,42 @@ def apply_pages(name, rtype, dry_run):
             run_call("PUT", path, {"build_type": "workflow"}, dry_run)
 
 
+def raw_file(name, path):
+    rc, out, _ = gh(["api", "repos/%s/%s/contents/%s" % (ORG, name, path), "-H", "Accept: application/vnd.github.raw"])
+    return out if rc == 0 else None
+
+
+def manifest_description(package_json, cargo_toml):
+    """The repo's description: package.json's, else Cargo.toml's (rust-library). None when neither has one."""
+    if package_json is not None:
+        value = json.loads(package_json).get("description")
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    m = re.search(r'^description\s*=\s*"(.*)"', cargo_toml or "", re.MULTILINE)
+    return m.group(1).strip() if m and m.group(1).strip() else None
+
+
+def description_findings(name, rtype, current=None):
+    """The GitHub About description must equal the manifest description (docs/repository-layout.md)."""
+    if rtype not in TYPES:
+        return []
+    want = manifest_description(raw_file(name, "package.json"), raw_file(name, "Cargo.toml"))
+    if want is None:
+        return [("warn", "no description in package.json or Cargo.toml")]
+    if current is None:
+        current = api("repos/%s/%s" % (ORG, name)).get("description") or ""
+    if current.strip() != want:
+        return [("drift", "GitHub description is %r, expected %r from the manifest" % (current, want))]
+    return []
+
+
+def apply_description(name, rtype, dry_run):
+    for lvl, msg in description_findings(name, rtype):
+        if lvl == "drift":
+            want = manifest_description(raw_file(name, "package.json"), raw_file(name, "Cargo.toml"))
+            run_call("PATCH", "repos/%s/%s" % (ORG, name), {"description": want}, dry_run)
+
+
 def badges_findings(name, rtype):
     """Every project type's release workflow publishes the README badges to the orphan `badges` branch."""
     if rtype not in TYPES:
@@ -495,6 +532,7 @@ def apply_repo(name, rtype, dry_run, fresh=False):
     apply_pages(name, rtype, dry_run)
     if rtype in TYPES:
         apply_badges(name, rtype, dry_run, fresh)
+        apply_description(name, rtype, dry_run)
 
 
 def cmd_apply(args):
