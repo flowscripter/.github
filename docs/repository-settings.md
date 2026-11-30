@@ -42,7 +42,9 @@ python3 scripts/repo-settings.py new NAME TYPE [--private] [--dry-run]
 
 `new` creates the repo from `template-TYPE` and then applies the settings.
 
-Where the `badges` branch is missing, `apply` and `new` publish placeholder badges: the latest release (or `unreleased`), coverage `n/a`, the license and, for Pages types, docs. The next release replaces them with the real values. Secrets live at org level, so nothing is added per repo.
+Where the `badges` branch is missing, `apply` and `new` publish placeholder badges: the latest release (or `unreleased`), coverage `n/a`, the license and, for Pages types, docs. The next release replaces them with the real values.
+
+`audit` reports a GitHub description that differs from the manifest's, and `apply` sets it from the manifest. Secrets live at org level, so nothing is added per repo.
 
 The `audit-repo-settings` workflow runs the audit every Monday. A failing run is the signal that something has drifted.
 
