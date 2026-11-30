@@ -26,6 +26,23 @@ Decisions that apply across the org are recorded as architecture decision record
 - [Architecture Decision Records](docs/adr/)
 - [Rollout plan](docs/agentic-sdlc-rollout.md) (temporary, removed once the rollout is done)
 
+## Coverage
+
+Every PR's `check` job ends with a coverage step (`actions/coverage-report`). It reads the lcov written by the tests, writes total and patch line coverage to the job summary, and fails the job when a threshold isn't met. Patch coverage counts only the lines the PR adds. A repo with no tests, or no lcov, has no coverage data and passes. Release runs report coverage but never fail on it.
+
+The thresholds are inputs of the shared `validate-*-pr.yml` workflows: `coverage-total-min` (default 80), `coverage-patch-min` (default 80) and `coverage-gate` (default `true`). A repo below the default sets its own in its caller workflow:
+
+```yaml
+jobs:
+  call-validate-bun-library-pr:
+    uses: flowscripter/.github/.github/workflows/validate-bun-library-pr.yml@v1
+    secrets: inherit
+    with:
+      coverage-total-min: 75
+```
+
+Each release writes the version, coverage, license and (for Pages types) docs badges to the repo's orphan `badges` branch, served from `https://raw.githubusercontent.com/flowscripter/<repo>/badges/<name>.svg`. The badge block every README copies is in [Repository Layout](docs/repository-layout.md#badge-block). The design is in [ADR 0004](docs/adr/0004-in-house-coverage.md).
+
 ## Repository Structure
 
 * [.claude/](.claude/): agent context for this repo (`CLAUDE.md`) and the loop skills (`skills/`), which the workspace `.claude/skills` links to.

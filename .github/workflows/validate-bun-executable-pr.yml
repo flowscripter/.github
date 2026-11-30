@@ -16,7 +16,7 @@ on:
         description: "Fail the check job when a coverage threshold is not met. When false, coverage is only reported in the job summary"
         required: false
         type: boolean
-        default: false
+        default: true
       minify:
         description: "Minify the compiled executable (whitespace and syntax only, identifiers are not renamed)"
         required: false

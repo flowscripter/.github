@@ -16,7 +16,7 @@ on:
         description: "Fail the check job when a coverage threshold is not met. When false, coverage is only reported in the job summary"
         required: false
         type: boolean
-        default: false
+        default: true
 jobs:
   changes:
     runs-on: ubuntu-latest
