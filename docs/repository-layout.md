@@ -45,9 +45,23 @@ The description:
 Every repo's `README.md` follows its template's README, in this order:
 
 1. `# <repo name>`
-2. The badge block, one badge per line, in this order: version, build, coverage, docs (only for the types with `"pages": true` in `scripts/repo-types.json`), rust doc (only for crates published to crates.io), license. The coverage badge appears even when there are no tests, and then shows `n/a`. The block to copy is in "README Badge Block" in `docs/changes/0001-in-house-coverage/plan.md`.
+2. The badge block, one badge per line, in this order: version, build, coverage, docs (only for the types with `"pages": true` in `scripts/repo-types.json`), rust doc (only for crates published to crates.io), license. The coverage badge appears even when there are no tests, and then shows `n/a`. The block to copy is under [Badge Block](#badge-block).
 3. The description as a blockquote, then any status note.
 4. The sections of the repo's template, with the template's headings, for example `## Bun Module Usage`, `## Development`, `## Documentation`, `## Design Records` and `## License`. A repo may add sections of its own between them. `## Template Usage` appears only in the `template-*` repos.
+
+### Badge Block
+
+Replace `<repo>` and `<release>` (the repo's `release-<type>.yml`). Keep the docs line only for Pages types, and add the rust doc line (`https://img.shields.io/docsrs/<crate>`, linking `https://docs.rs/<crate>`) only for crates published to crates.io.
+
+```markdown
+[![version](https://raw.githubusercontent.com/flowscripter/<repo>/badges/version.svg)](https://github.com/flowscripter/<repo>/releases)
+[![build](https://github.com/flowscripter/<repo>/actions/workflows/<release>/badge.svg?branch=main)](https://github.com/flowscripter/<repo>/actions/workflows/<release>?query=branch%3Amain+is%3Asuccess)
+[![coverage](https://raw.githubusercontent.com/flowscripter/<repo>/badges/coverage.svg)](https://github.com/flowscripter/<repo>/blob/badges/coverage.md)
+[![docs](https://raw.githubusercontent.com/flowscripter/<repo>/badges/docs.svg)](https://flowscripter.github.io/<repo>/index.html)
+[![license](https://raw.githubusercontent.com/flowscripter/<repo>/badges/license.svg)](https://github.com/flowscripter/<repo>/blob/main/LICENSE)
+```
+
+The build badge links to the successful runs of the release workflow on `main`. The coverage badge links to `coverage.md` on the `badges` branch, which the release run writes with the figure, the version and a link to that run.
 
 Longer user and developer docs go in `README/` and are linked from `## Documentation`. `## Design Records` links `design/adr/` and `design/changes/`.
 

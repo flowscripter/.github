@@ -1,7 +1,8 @@
 """Write the README badges as SVGs and force-push them to the orphan `badges` branch.
 
 Inputs come from the environment: VERSION, COVERAGE (percentage, empty for no data),
-DOCS_URL (empty means no docs badge), TOKEN, GITHUB_REPOSITORY and GITHUB_SERVER_URL.
+DOCS_URL (empty means no docs badge), TOKEN, GITHUB_REPOSITORY, GITHUB_SERVER_URL and GITHUB_RUN_ID.
+Next to the SVGs it writes coverage.md, the page the README coverage badge links to, with a link to the run.
 Each run pushes a single fresh orphan commit, so the branch never grows.
 """
 
@@ -83,8 +84,19 @@ def detect_license(root):
     return "unknown"
 
 
-def write_badges(out_dir, version, coverage, docs_url, root):
+def coverage_page(version, coverage, run_url):
+    figure = "%s%%" % coverage if coverage else "n/a (no coverage data)"
+    lines = ["# Coverage", "", "Line coverage: **%s**" % figure, "", "Release: %s" % version, ""]
+    if run_url:
+        lines.append("Measured by [this release run](%s). Its summary has the coverage report." % run_url)
+    else:
+        lines.append("No release run has published coverage yet. The next release replaces this page.")
+    return "\n".join(lines) + "\n"
+
+
+def write_badges(out_dir, version, coverage, docs_url, root, run_url=""):
     badges = {
+        "coverage.md": coverage_page(version, coverage, run_url),
         "version.svg": svg("version", version, BLUE),
         "coverage.svg": svg("coverage", *coverage_badge(coverage)),
         "license.svg": svg("license", detect_license(root), BLUE),
@@ -124,6 +136,8 @@ def main():
         sys.exit("VERSION is required")
     repo = os.environ["GITHUB_REPOSITORY"]
     server = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
+    run_id = os.environ.get("GITHUB_RUN_ID", "").strip()
+    run_url = f"{server}/{repo}/actions/runs/{run_id}" if run_id else ""
     with tempfile.TemporaryDirectory() as out_dir:
         names = write_badges(
             out_dir,
@@ -131,6 +145,7 @@ def main():
             os.environ.get("COVERAGE", "").strip(),
             os.environ.get("DOCS_URL", "").strip(),
             os.getcwd(),
+            run_url,
         )
         publish(out_dir, f"{server}/{repo}.git", os.environ["TOKEN"])
     print(f"Published {', '.join(names)} to the badges branch of {repo}")
