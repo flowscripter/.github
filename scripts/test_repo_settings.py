@@ -94,5 +94,21 @@ class ManifestDescription(unittest.TestCase):
         self.assertIsNone(rs.manifest_description('{"name": "x"}', None))
 
 
+
+class RepoOptions(unittest.TestCase):
+    def test_wiki_and_projects_off(self):
+        opts = rs.repo_options("runtime")
+        self.assertEqual((opts["has_wiki"], opts["has_projects"]), (False, False))
+
+    def test_github_keeps_projects(self):
+        opts = rs.repo_options(".github")
+        self.assertFalse(opts["has_wiki"])
+        self.assertNotIn("has_projects", opts)
+
+    def test_option_diffs_reports_wiki(self):
+        repo = dict(rs.REPO_OPTIONS, name="runtime", has_wiki=True, has_projects=False)
+        self.assertEqual(rs.option_diffs(repo), {"has_wiki": False})
+
+
 if __name__ == "__main__":
     unittest.main()
