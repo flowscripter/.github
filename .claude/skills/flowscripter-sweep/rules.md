@@ -39,7 +39,6 @@ Shared by the sweep and every skill that works an issue. Board stages, routing a
 
 - After a fix is merged and released, post a comment on the issue saying what was done, with the PR link and released version. The issue thread is the audit trail.
 - A fix in a library isn't resolved until it has cascaded into a released end product: the dependency bump PR is merged and its release is tagged. For `dynamic-cli-framework` the end product is a released `example-cli`.
-- `codecov/project` and `codecov/patch` failures on `example-cli` are known and benign. Its example commands aren't unit-tested by design.
 
 ## Reading Threads
 
