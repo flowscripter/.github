@@ -21,3 +21,5 @@ jobs:
         run: python3 -I actions/coverage-report/test_coverage.py
       - name: Badge tests
         run: python3 -I actions/publish-badges/test_badges.py
+      - name: Trusted update tests
+        run: python3 -I actions/approve-flowscripter-updates/test_trusted_update.py

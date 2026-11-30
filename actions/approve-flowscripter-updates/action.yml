@@ -1,0 +1,41 @@
+name: approve-flowscripter-updates
+description: 'Approve a dependency-update PR whose only changes are @flowscripter/* versions in package.json and bun.lock, so auto-merge can merge it once its checks pass'
+inputs:
+  pull-request:
+    description: 'Number of the dependency-update PR'
+    required: true
+  branch:
+    description: 'Head branch of the PR'
+    required: false
+    default: 'update-dependencies'
+  token:
+    description: 'Token that approves the PR. Use github.token: the org allows GitHub Actions to approve PRs, and its approval counts for the main ruleset'
+    required: true
+outputs:
+  trusted:
+    description: 'true when the PR changes only @flowscripter/* packages'
+    value: ${{ steps.check.outputs.trusted }}
+runs:
+  using: "composite"
+  steps:
+    - name: Check the update is flowscripter-only
+      id: check
+      run: |
+        git fetch -q origin main "$BRANCH"
+        if python3 -I "$GITHUB_ACTION_PATH/trusted_update.py" origin/main "origin/$BRANCH" | tee -a "$GITHUB_STEP_SUMMARY"; then
+          echo "trusted=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "trusted=false" >> "$GITHUB_OUTPUT"
+        fi
+      shell: bash
+      env:
+        BRANCH: ${{ inputs.branch }}
+    - name: Approve
+      if: steps.check.outputs.trusted == 'true'
+      run: |
+        gh pr review "$PR" --approve --body "Only @flowscripter/* packages changed, so this is approved automatically and merges once its checks pass." \
+          || echo "::warning::Could not approve PR #$PR. Is 'Allow GitHub Actions to create and approve pull requests' on for this org?"
+      shell: bash
+      env:
+        PR: ${{ inputs.pull-request }}
+        GH_TOKEN: ${{ inputs.token }}
