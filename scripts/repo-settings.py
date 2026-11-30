@@ -190,8 +190,16 @@ def ruleset_findings(rs, checks):
     return f
 
 
+def repo_options(name):
+    """REPO_OPTIONS plus wiki off, and repo projects off except in .github, which holds the org board."""
+    opts = dict(REPO_OPTIONS, has_wiki=False)
+    if name != ".github":
+        opts["has_projects"] = False
+    return opts
+
+
 def option_diffs(repo_json):
-    return {k: v for k, v in REPO_OPTIONS.items() if repo_json.get(k) != v}
+    return {k: v for k, v in repo_options(repo_json.get("name", "")).items() if repo_json.get(k) != v}
 
 
 def find_named_ruleset(repo, name, target):
@@ -516,7 +524,7 @@ def apply_repo(name, rtype, dry_run, fresh=False):
         existing = find_ruleset(name)
     print("== %s [%s]" % (name, rtype))
 
-    wanted = {k: v for k, v in REPO_OPTIONS.items() if k != "default_branch"}
+    wanted = {k: v for k, v in repo_options(name).items() if k != "default_branch"}
     if repo is None or any(repo.get(k) != v for k, v in wanted.items()):
         run_call("PATCH", base, wanted, dry_run)
     run_call("PUT", base + "/vulnerability-alerts", None, dry_run)

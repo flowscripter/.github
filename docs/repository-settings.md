@@ -5,6 +5,7 @@ Every non-archived repository in the org follows the same settings:
 * squash merge only
 * auto-merge on
 * branches deleted on merge
+* wiki off, and repository projects off except in `.github` (the org project board is the only board)
 * Dependabot alerts on
 * GitHub Pages on, built from GitHub Actions, for the types whose release workflow deploys the docs site (`"pages": true` in `scripts/repo-types.json`: bun-library, bun-rust-library, bun-wasm-rust-library and bun-webapp)
 * a `badges` branch, which holds the README badges. The release workflow's `badges` job force-pushes it after each release. Without it the README badges are broken images.
@@ -49,6 +50,8 @@ Where the `badges` branch is missing, `apply` and `new` publish placeholder badg
 The `audit-repo-settings` workflow runs the audit every Monday. A failing run is the signal that something has drifted.
 
 It needs an org secret `AUDIT_REPO_TOKEN`: a fine-grained personal access token with the flowscripter org as resource owner, access to all repositories, and read-only permissions for Administration, Actions, Contents, Metadata and Pages. Dependabot alerts, Code scanning alerts and Secret scanning alerts (all read) are needed as well.
+
+One setting can't be audited or applied, because GitHub has no API for it: the repository home page should not include Packages (Settings -> General -> "Include in the home page"). Set it by hand when creating a repo.
 
 ## Exceptions
 
