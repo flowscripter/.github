@@ -127,6 +127,14 @@ class Transition(unittest.TestCase):
     def test_parked_backlog(self):
         self.assertIsNone(sweep.transition({"status": "Backlog"}, issue(), self.facts(c("vectronic-claude", "2026-11-01T00:00:00Z"))))
 
+    def test_blocked_backlog_subissue_not_reported(self):
+        blocked = dict(issue(), open_blockers=2)
+        self.assertIsNone(sweep.transition({"status": "Backlog"}, blocked, self.facts()))
+
+    def test_unblocked_backlog_subissue_reported(self):
+        m = sweep.transition({"status": "Backlog"}, dict(issue(), open_blockers=0), self.facts())
+        self.assertEqual(m["report"], "pickup")
+
     def test_go_unparks(self):
         m = sweep.transition({"status": "Backlog"}, issue(), self.facts(c("vectronic-claude", "2026-11-01T00:00:00Z"),
                                                                          c("vectronic", "2026-11-02T00:00:00Z", "/go")))

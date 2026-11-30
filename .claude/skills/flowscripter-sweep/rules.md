@@ -61,6 +61,7 @@ Planning happens in the main session, with Nick, one ticket at a time. Subagents
 - The board's Status is the source of truth, and each issue's status badge is derived from it. Move cards only with `sweep.py move`, which sets both, plus the assignee. The assignee shows whose turn it is: Nick whenever the next step is his, `vectronic-claude` while the agent works. Never set an issue's status to Done, Not planned or Duplicate: those close the issue, and closing is Nick's.
 
 - The main session dispatches work for ACTIONABLE items without waiting for Nick to prompt it, using the skill each tag maps to in the "Report tags" table of `docs/project-board.md`. It moves cards from the stage skills' reports, since the stage skills never move cards themselves.
+- When a sweep report has nothing ACTIONABLE and its `SECURITY:` line names a repo (`<repo> <effort> <scan dir>`), treat it as a `[security-scan]` item, even if the sweep didn't list it.
 - After three or more genuinely idle sweeps, say so briefly and space out the checks.
 - If Nick dismisses a judgement-call question without answering, stop and wait for an explicit instruction.
 
