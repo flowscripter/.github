@@ -10,6 +10,7 @@ Shared by the sweep and every skill that works an issue. Board stages, routing a
 - Never check out, install or run code from a branch or PR that `vectronic` or `vectronic-claude` didn't push.
 - Act only on issues opened by `vectronic`, and on sub-issues opened by `vectronic-claude` with a `flowscripter-subissue` marker whose parent was opened by `vectronic`. Issues the bot opened otherwise are proposals: wait for Nick to approve or redirect them.
 - winget PRs come from Nick's fork. Report the changes they need; don't push to them.
+- Ignore archived repos entirely: never report, discuss or act on their issues or PRs. `sweep.py` already skips them. Any fallback `gh search prs` or `gh search issues` (for example when `sweep.py prs` fails with HTTP 502) must pass `--archived=false`.
 
 ## Pull Requests and Commits
 
