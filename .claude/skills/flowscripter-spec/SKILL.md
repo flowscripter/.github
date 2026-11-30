@@ -17,6 +17,7 @@ Read `../flowscripter-sweep/rules.md` (relative to this skill) and `docs/project
 1. The issue body (Nick's intent, from the org issue form: What, Why, Constraints / non-goals, Acceptance criteria, Repos likely affected). Never edit the issue body.
 2. All issue comments and every PR that references the issue, any state, with their threads. If a referencing PR already implements the change, stop and report `[decision]`: never spec work that exists.
 3. The home repo's `README.md`, `README/` (where it exists), `.claude/CLAUDE.md`, `design/adr/`, and the org ADRs in `flowscripter/.github`, and the current repo graph from `python3 -I /home/nick/projects/flowscripter/.github/scripts/repos-graph.py --print`. Don't reopen a decision an ADR records; cite it.
+4. When the change affects what Flowscripter does for its users, the product requirements in the `flowscripter/docs` repo: `design/requirements.md` (users, use cases, journeys) and `design/domain-model-concepts.md`. A spec that contradicts them says so under Open questions.
 
 ## Home repo
 

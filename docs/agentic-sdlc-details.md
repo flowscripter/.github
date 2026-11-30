@@ -75,7 +75,7 @@ Pick Change when in doubt: the main session can still take the short route for i
 | Workflow skills (sweep and stage skills) | `flowscripter/.github/.claude/skills/`, symlinked from the workspace `.claude/skills` | yes |
 | Guard hook script | `flowscripter/.github/scripts/hooks/guard-gh.py` | yes |
 | Hook wiring, token, identity | `~/.claude/settings.json` | no (local, holds the token) |
-| Product doc (users, principles, out of scope) | `flowscripter/.github/docs/product.md` | yes |
+| Product requirements (users, use cases, domain model) | `flowscripter/docs/design/` | yes |
 | Org ADRs | `flowscripter/.github/docs/adr/` | yes |
 | Repo graph (repos, dependency edges, release order) | `flowscripter/.github/repos.yaml` | yes |
 | Per-change spec and plan | `<home repo>/design/changes/NNNN-slug/` (cross-cutting changes: `.github/docs/changes/`) | yes |
