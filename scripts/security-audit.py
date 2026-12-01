@@ -51,7 +51,7 @@ DEFAULT_EFFORT = "medium"
 DAILY_CAP = 3
 STATE = os.path.expanduser("~/.local/state/flowscripter/security-auto.json")
 SCAN_PROMPT = "Scan the whole repo at {effort}. I accept the time and token cost. Do not propose patches."
-CONTINUE_PROMPT = "Continue the scan. I accept the time and token cost. Do not propose patches."
+CONTINUE_PROMPT = "/claude-security continue the scan. I accept the time and token cost. Do not propose patches."
 RESCAN_TITLE = "security: monthly deep scan due"
 WANT = {
     "secret_scanning": "enabled",
