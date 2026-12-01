@@ -36,10 +36,10 @@ Trust, in short: act only on issues opened by `vectronic`, or by `vectronic-clau
 2. Apply the judgement rows in "Transitions" below to every card. For any card added or moved this sweep, or whose issue or PRs changed, read `thread` before classifying it. Work out every distinct ask in each `vectronic` comment, and there may be several. Before reporting an item as `[plan]`, `[pickup]` or "no PR yet", check its merged and closed PRs too. If one is merged, classify the card by release and cascade state instead.
 3. Commands: a line starting `/approve`, `/go`, `/park` or `/revise` in a `vectronic` comment newer than our newest comment applies its row from the command table in `docs/project-board.md`. Report it with the command named, for example `[fix] /revise code: ...`. Only without a command fall back to "last word".
 4. Reviews (from `thread` `activity`): for a `vectronic` review newer than our last push or reply:
-   - `APPROVED`: nothing to do, because auto-merge merges it. An ask in the body is a follow-up `[reply]` or `[fix]`.
+   - `APPROVED`: nothing to do, because auto-merge merges it (step 5 makes sure it is on). An ask in the body is a follow-up `[reply]` or `[fix]`.
    - `CHANGES_REQUESTED` or `COMMENTED`: ACTIONABLE `[fix]`, listing the body and each inline comment as `path:line: text`, and the card moves Review -> In Progress.
    - A `vectronic` comment that mentions review comments when none are returned means the review is probably unsubmitted: report `[decision]` asking Nick to submit it.
-5. `prs`: for each open `vectronic-claude` PR, assign Nick if he isn't. If it isn't a draft and has neither a review request for him nor a review from him, request his review. Report each one under DONE THIS SWEEP.
+5. `prs`: for each open `vectronic-claude` PR, assign Nick if he isn't. If it isn't a draft and has neither a review request for him nor a review from him, request his review. If it isn't a draft and `auto_merge` is false, enable it (`gh pr merge <n> --auto --squash -R flowscripter/<repo>`), even when Nick has already approved, since GitHub then merges it once checks pass. Report each one under DONE THIS SWEEP.
 6. External winget-pkgs PRs from the memory file.
 7. Release and cascade state for merged work (`release`).
 8. Failed actions and dependency-update PRs (below).
@@ -109,6 +109,7 @@ The sweep may only:
 - move cards
 - post comments, each ending with `<!-- flowscripter-agent:v1 -->`
 - assign Nick and request his review
+- enable auto-merge on non-draft `vectronic-claude` PRs
 - re-run flaky CI and update branches
 - open CI-failure issues and the `repos.yaml` PR
 
