@@ -83,7 +83,7 @@ A `vectronic` comment with no command keeps today's rule ("Nick has the last wor
 
 ## Report tags
 
-`[pickup]`, `[spec]`, `[plan]`, `[split]`, `[fix]`, `[reply]`, `[cascade-bump]`, `[verify]`, `[decision]`, `[ci-fix]`, `[for-nick]`, `[security-scan]`.
+`[pickup]`, `[spec]`, `[plan]`, `[split]`, `[fix]`, `[reply]`, `[cascade-bump]`, `[verify]`, `[decision]`, `[ci-fix]`, `[for-nick]`, `[security-record]`.
 
 | Tag | Main session runs |
 |---|---|
@@ -94,4 +94,4 @@ A `vectronic` comment with no command keeps today's rule ("Nick has the last wor
 | `verify` | `flowscripter-verify` |
 | `reply`, `decision` | itself (or an interview, for a decision) |
 | `for-nick` | itself: one comment ending with the `**For Nick:**` line |
-| `security-scan` | itself, never a subagent (the plugin needs the main session's Workflow tool): `security-audit.py prepare <repo>`, then the `claude-security` skill on that scan dir at the given effort, declining patches. Then `security-audit.py record` in a `.github` worktree, one ledger PR per month (branch `chore/security-ledger-YYYY-MM`, pushed again for each scan), and finding proposals per `rules.md` |
+| `security-record` | itself: `security-audit.py record` in a `.github` worktree, one ledger PR per month (branch `chore/security-ledger-YYYY-MM`, pushed again for each scan), and finding proposals per `rules.md` |

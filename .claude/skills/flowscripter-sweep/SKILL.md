@@ -101,7 +101,7 @@ Skip this if `~/.local/state/flowscripter/repos-graph-checked` holds today's UTC
 ## For Nick and Idle Scans
 
 - `[for-nick]`: unless another row applies to the card first, post a short comment saying what Nick has to do now, ending with the `**For Nick:**` line from `rules.md`. Report it under DONE THIS SWEEP.
-- `transitions` returns `security_next`, the output of `security-audit.py next`. Copy it to the report's `SECURITY:` line on every sweep. When nothing else is ACTIONABLE and it names a repo (`<repo> <effort> <scan dir>`), also report ACTIONABLE `<repo>: security scan at <effort> in <scan dir> [needs: security-scan]` and `IDLE: no`. Never scan in the sweep.
+- `transitions` returns `security`, the output of `security-audit.py status`. Copy it to the report's `SECURITY:` line on every sweep. When it starts with `record`, report ACTIONABLE `.github: record security scans of <repos> [needs: security-record]`. When it starts with `runner-down`, report ACTIONABLE `.github#<monthly scan issue>: security runner is not running [needs: for-nick]`, unless our newest comment on that issue already says so. Never scan in the sweep or the main session.
 
 ## What You May Write
 
@@ -121,7 +121,7 @@ At most 30 lines, plain text:
 ```
 SWEEP <UTC time>
 ACTIONABLE:
-- <repo>#<n>: <one-line ask> [needs: pickup|spec|plan|split|fix|reply|cascade-bump|verify|decision|ci-fix|for-nick|security-scan]
+- <repo>#<n>: <one-line ask> [needs: pickup|spec|plan|split|fix|reply|cascade-bump|verify|decision|ci-fix|for-nick|security-record]
 MOVED THIS SWEEP:
 - <repo>#<n>: <from> -> <to> (<why>)
 DONE THIS SWEEP:
@@ -134,7 +134,7 @@ WAITING ON RELEASE:
 - <merged work waiting on semantic-release or a cascade>
 EXTERNAL:
 - <winget PR changes, or "no change">
-SECURITY: <security_next from transitions, verbatim>
+SECURITY: <security from transitions, verbatim>
 IDLE: <yes|no>
 ```
 

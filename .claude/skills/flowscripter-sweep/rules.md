@@ -60,13 +60,12 @@ Planning happens in the main session, with Nick, one ticket at a time. Subagents
 - The board's Status is the source of truth, and each issue's status badge is derived from it. Move cards only with `sweep.py move`, which sets both, plus the assignee. The assignee shows whose turn it is: Nick whenever the next step is his, `vectronic-claude` while the agent works. Never set an issue's status to Done, Not planned or Duplicate: those close the issue, and closing is Nick's.
 
 - The main session dispatches work for ACTIONABLE items without waiting for Nick to prompt it, using the skill each tag maps to in the "Report tags" table of `docs/project-board.md`. It moves cards from the stage skills' reports, since the stage skills never move cards themselves.
-- When a sweep report has nothing ACTIONABLE and its `SECURITY:` line names a repo (`<repo> <effort> <scan dir>`), treat it as a `[security-scan]` item, even if the sweep didn't list it.
 - After three or more genuinely idle sweeps, say so briefly and space out the checks.
 - If Nick dismisses a judgement-call question without answering, stop and wait for an explicit instruction.
 
 ## Security
 
-- Scans use the `claude-security` plugin, run on the main session's model, and are triggered only by Nick: by running `security-audit.py run` himself, or by a `/approve` or `/go` on the open monthly `security: monthly deep scan due` issue, after which the main session scans one repo per `[security-scan]` item (`security-audit.py next` gates it: approval, at most 3 scans a UTC day, idle sweeps only). A later `/park` on that issue stops it. The sweep itself never scans and never opens security issues.
+- Scans use the `claude-security` plugin and are started only by Nick: by running `security-audit.py run` himself, or by running `security-audit.py auto` in a tmux session, which scans in headless sessions once he has commented `/approve` or `/go` on the open monthly `security: monthly deep scan due` issue (at most 3 scans a UTC day). A later `/park` on that issue stops it. Neither the sweep nor the main session ever scans or opens security issues. The main session records finished scans (`[security-record]`) and, when the runner is down while a repo is due, comments on the monthly issue asking Nick to start it.
 - Always scan the clean clone that `security-audit.py prepare <repo>` makes under `~/projects/flowscripter/worktrees/<repo>/security-scan`, never Nick's working copy.
 - Findings become issues only through Nick.
 - In public places, say what is wrong and where at a high level. Exploit steps, payloads, credential values and per-repo finding counts stay local.
