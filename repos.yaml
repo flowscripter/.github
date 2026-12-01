@@ -8,7 +8,7 @@ repos:
   "bun-ffi-loader":
     packages: ["@flowscripter/bun-ffi-loader"]
     depends_on: []
-    dependents: []
+    dependents: ["io-plugin-filesystem-native", "template-bun-rust-library"]
   "cli":
     packages: ["@flowscripter/cli"]
     depends_on: []
@@ -71,7 +71,7 @@ repos:
     dependents: ["flowscripter-io-cli", "io-gateway-http", "io-plugin-filesystem-native"]
   "io-plugin-filesystem-native":
     packages: ["@flowscripter/io-plugin-filesystem-native", "flowscripter_io_plugin_filesystem_native"]
-    depends_on: ["dynamic-plugin-framework", "io-plugin-filesystem", "pluggable-io-framework", "pluggable-io-framework-api"]
+    depends_on: ["bun-ffi-loader", "dynamic-plugin-framework", "io-plugin-filesystem", "pluggable-io-framework", "pluggable-io-framework-api"]
     dependents: []
   "io-plugin-http":
     packages: ["@flowscripter/io-plugin-http"]
@@ -107,7 +107,7 @@ repos:
     dependents: ["template-bun-executable", "template-bun-webapp"]
   "template-bun-rust-library":
     packages: ["@flowscripter/template-bun-rust-library", "flowscripter_template_bun_rust_library"]
-    depends_on: ["template-rust-library"]
+    depends_on: ["bun-ffi-loader", "template-rust-library"]
     dependents: ["example-cli-plugin", "template-bun-executable"]
   "template-bun-wasm-rust-library":
     packages: ["@flowscripter/template-bun-wasm-rust-library", "flowscripter_template_bun_wasm_rust_library"]
