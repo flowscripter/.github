@@ -16,11 +16,35 @@ Each repo is scanned on a clean clone of its default branch at `~/projects/flows
 
 - **Runner:** Nick comments `/approve` on the monthly issue and keeps `python3 scripts/security-audit.py auto` running in a tmux session. Every 30 minutes it asks `security-audit.py next` for the next due repo and scans it in a headless `claude -p --agent claude-security:claude-security` session, whose prompt is the scan request with the cost accepted. At most 3 scans run per UTC day, counted from the local scan reports, so a month's scans spread over a few days. `/park` on the issue stops it. If a scan writes no report, for example because it hit the budget, the runner stops instead of retrying. When started again, it continues that scan with `claude -p --continue` and the `/claude-security continue the scan` command (the plugin resumes only from its command, not a plain request) if the scan folder without a report was started at the same effort on the commit now checked out (from its `.claude-security-run/scan-meta.json`), and starts a fresh scan otherwise. Delete the folder to force a fresh scan.
   - Options: `--interval MINUTES` (default 30), `--budget USD` (passed to `--max-budget-usd` for each scan), `--permission-mode MODE` (default `auto`) and `--once` (check once, scan at most one repo, then exit; use it to try the setup).
-  - The runner writes its pid and the repo it is scanning to `~/.local/state/flowscripter/security-auto.json`. `security-audit.py status` reads it for the sweep: `record <repos>` when finished scans need recording, `runner-down` when a repo is due but the runner is not running, `scanning <repo>`, or `none: <why>`. On `runner-down`, the main session comments on the monthly issue asking Nick to start the runner.
+  - The runner writes its pid and the repo it is scanning to `~/.local/state/flowscripter/security-auto.json`. `security-audit.py status` reads it for the sweep: `record <repos>` when finished scans need recording, `runner-down` when a repo is due but the runner is not running, `scanning <repo>`, or `none: <why>`. On `runner-down`, the main session comments on the monthly issue asking Nick to start the runner, and moves it to Review.
   - Scans never run in the loop session: the plugin needs Nick's cost acceptance in the session it runs in, and a turn that uses it cannot schedule the loop's next wakeup.
 - **By hand:** `python3 scripts/security-audit.py run [REPO...]` prepares each due repo (or the named ones) and opens an interactive Claude Code session there with the scan command already given. After each one it asks before starting the next, so `/usage` can be checked.
 
-Afterwards `security-audit.py record` adds every local scan the ledger lacks, and Claude opens the ledger PR and proposes issues for new findings. The sweep reports this as `[security-record]`. `security-audit.py due` lists what is left to scan and what is scanned but not recorded.
+Afterwards `security-audit.py record` adds every local scan the ledger lacks, and Claude opens the ledger PR. The sweep reports this as `[security-record]`.
+
+## Reviewing Findings
+
+Findings are reviewed with Nick in a session, never decided by the loop alone. The monthly issue shows whose turn it is:
+
+| When | Card | Assignee |
+|---|---|---|
+| Opened on the 1st | Review | Nick, to `/approve` or `/park` |
+| After `/approve` or `/go`, while the runner scans | In Progress | `vectronic-claude` |
+| A scan is recorded, or the runner is down while a repo is due | Review | Nick |
+| Nick comments, or a review session posts its `Decided with Nick in session` comment | In Progress | `vectronic-claude` |
+| Every due repo is scanned and reviewed | Review, until Nick merges the ledger PR and closes the issue | Nick |
+
+`sweep.py transitions` makes the move back to In Progress. The main session makes the moves to Review with `sweep.py move` when it posts the comment.
+
+After recording, the main session comments on the monthly issue:
+
+> Recorded scans: `<repo>` (`<short commit>`), ... Ledger PR: #N.
+>
+> **For Nick:** review the results in a session. Run `claude` in `~/projects/flowscripter` with: `Review the YYYY-MM security scan results for <repos> and help me decide on each finding.`
+
+The comment is the same whether or not a scan found anything, so neither it nor the card move shows which repos have findings. Each scan gets one such comment; scans recorded while the issue already waits on Nick get their own comment and join the same review.
+
+In the review session, Claude reads each repo's local `CLAUDE-SECURITY-RESULTS.md`, skips findings already in the memory file `reference_security_findings.md`, and checks each new one against the code. For each, Nick decides: a public issue (described at a high level), a private security advisory, accepted, or dismissed. Claude records the decision in `reference_security_findings.md`, raises what was decided (public issues go on the board), and ends with a `Decided with Nick in session` comment on the monthly issue that names only the repos reviewed. `security-audit.py due` lists what is left to scan and what is scanned but not recorded.
 
 `security-alerts` uses `AUDIT_REPO_TOKEN`. `security-rescan-issue` needs an org secret `CLAUDE_CREATE_TICKET_TOKEN`: a fine-grained personal access token created by the machine account, with the flowscripter org as resource owner, and Issues (read and write), Contents (read) and Metadata (read) permissions. Both tokens expire, so renew them before then.
 
