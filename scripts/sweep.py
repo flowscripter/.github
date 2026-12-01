@@ -214,10 +214,11 @@ def transition(card, issue, facts, prs=()):
                 "reason": "Nick has the last word" + (" (/%s)" % cmd if cmd else "")}
     if status == "In Progress" and facts["decided_in_session"] and not any(p["state"] == "OPEN" for p in prs):
         return {"to": None, "report": "fix", "reason": "session decision with no open PR"}
-    if status == "Review" and prs and not any(p["state"] == "OPEN" for p in prs):
+    if status in ("Review", "In Progress") and prs and not any(p["state"] == "OPEN" for p in prs) \
+            and not facts["nick_last_word"]:
         newest = max(prs, key=lambda p: p.get("updated") or "")
         if newest["state"] == "MERGED":
-            return {"to": None, "report": "verify",
+            return {"to": "In Progress" if status == "Review" else None, "report": "verify",
                     "reason": "every referencing PR is merged (newest %s): check release and cascade, then verify" % newest["url"]}
     if status in ("Review", "Verification") and not facts["for_nick"]:
         return {"to": None, "report": "for-nick", "reason": "waiting on Nick, but our newest comment has no For Nick line"}
