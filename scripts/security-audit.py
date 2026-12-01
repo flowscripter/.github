@@ -19,17 +19,25 @@
   run [repo...]
           - for Nick: prepare and scan each due repo (or the named ones) in
             an interactive Claude Code session, one at a time.
-  next    - for the sweep: print "<repo> <effort> <scan dir>" for the next repo
-            to scan, if the open monthly scan issue has a /approve or /go from
-            vectronic and fewer than DAILY_CAP scans were run today.
+  next    - print "<repo> <effort> <scan dir>" for the next repo to scan, if
+            the open monthly scan issue has a /approve or /go from vectronic
+            and fewer than DAILY_CAP scans were run today.
+  auto [--once] [--interval MINUTES] [--budget USD] [--permission-mode MODE]
+          - for Nick, in a tmux session: every MINUTES (default 30), scan the
+            repo `next` names in a headless Claude Code session. --once stops
+            after the first check. Writes STATE so the sweep can see it is up.
+  status  - for the sweep: one line, "record <repo>...", "runner-down <why>",
+            "scanning <repo>" or "none: <why>".
   record  - ledger-add every local scan of a due repo that the ledger lacks.
 """
+import argparse
 import glob
 import json
 import os
 import re
 import subprocess
 import sys
+import time
 from datetime import datetime, timezone
 
 ORG = "flowscripter"
@@ -39,6 +47,8 @@ LEDGER = os.path.join(os.path.dirname(__file__), "..", "security", "scan-ledger.
 SCAN_ROOT = os.path.expanduser("~/projects/flowscripter/worktrees")
 DEFAULT_EFFORT = "medium"
 DAILY_CAP = 3
+STATE = os.path.expanduser("~/.local/state/flowscripter/security-auto.json")
+SCAN_PROMPT = "Scan the whole repo at {effort}. I accept the time and token cost. Do not propose patches."
 RESCAN_TITLE = "security: monthly deep scan due"
 WANT = {
     "secret_scanning": "enabled",
@@ -208,8 +218,7 @@ def cmd_run(names):
         d = cmd_prepare(repo)
         before = len(local_scans(repo))
         print(f"\n== {repo} at {effort}. Exit Claude Code (/exit) when the scan has finished.")
-        subprocess.run(["claude", f"/claude-security scan the whole repo at {effort}. "
-                        "I accept the time and token cost. Do not propose patches."], cwd=d)
+        subprocess.run(["claude", "/claude-security " + SCAN_PROMPT.format(effort=effort)], cwd=d)
         if len(local_scans(repo)) > before:
             done.append(repo)
         else:
@@ -235,26 +244,93 @@ def approved(number):
     return bool(cmds) and cmds[-1] != "/park"
 
 
-def cmd_next():
+def next_scan():
+    """(repo, effort) of the next scan, or a "none: <why>" string."""
     n = rescan_issue()
     if n is None:
-        print("none: no open monthly scan issue")
-        return
+        return "none: no open monthly scan issue"
     if not approved(n):
-        print(f"none: .github#{n} has no /approve or /go from vectronic")
-        return
+        return f"none: .github#{n} has no /approve or /go from vectronic"
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     ran = sum(1 for d in glob.glob(os.path.join(SCAN_ROOT, "*", "security-scan"))
               for s in local_scans(os.path.basename(os.path.dirname(d))) if s[0].startswith(today))
     if ran >= DAILY_CAP:
-        print(f"none: {ran} scans already run today (cap {DAILY_CAP})")
-        return
+        return f"none: {ran} scans already run today (cap {DAILY_CAP})"
     to_scan, _ = due()
     if not to_scan:
-        print(f"none: every due repo is scanned; record them and close .github#{n}")
-        return
+        return f"none: every due repo is scanned; record them and close .github#{n}"
     r, effort, _ = to_scan[0]
-    print(f"{r} {effort} {scan_dir(r)}")
+    return r, effort
+
+
+def cmd_next():
+    nxt = next_scan()
+    print(nxt if isinstance(nxt, str) else f"{nxt[0]} {nxt[1]} {scan_dir(nxt[0])}")
+
+
+def write_state(scanning=None):
+    os.makedirs(os.path.dirname(STATE), exist_ok=True)
+    with open(STATE, "w") as f:
+        json.dump({"pid": os.getpid(), "updated": datetime.now(timezone.utc).isoformat(), "scanning": scanning}, f)
+
+
+def runner():
+    """The runner's state if its process is alive, else None."""
+    try:
+        with open(STATE) as f:
+            state = json.load(f)
+        with open(f"/proc/{state['pid']}/cmdline", "rb") as f:
+            alive = b"security-audit.py" in f.read()
+    except (OSError, ValueError, KeyError):
+        return None
+    return state if alive else None
+
+
+def cmd_auto(once, interval, budget, mode):
+    while True:
+        write_state()
+        nxt = next_scan()
+        stamp = datetime.now().strftime("%Y-%m-%d %H:%M")
+        if isinstance(nxt, str):
+            print(f"{stamp} {nxt}", flush=True)
+        else:
+            repo, effort = nxt
+            d = cmd_prepare(repo)
+            before = len(local_scans(repo))
+            print(f"{stamp} scanning {repo} at {effort}", flush=True)
+            write_state(repo)
+            cmd = ["claude", "-p", "--agent", "claude-security:claude-security", "--permission-mode", mode]
+            if budget:
+                cmd += ["--max-budget-usd", budget]
+            subprocess.run([*cmd, SCAN_PROMPT.format(effort=effort)], cwd=d)
+            if len(local_scans(repo)) > before:
+                print(f"{repo}: scan report written", flush=True)
+                if not once:
+                    continue
+            else:
+                print(f"{repo}: no new scan report; stopping so it is not retried", flush=True)
+                return
+        if once:
+            return
+        time.sleep(interval * 60)
+
+
+def cmd_status():
+    _, local = due()
+    if local:
+        print("record " + " ".join(r for r, _, _ in local))
+        return
+    state = runner()
+    if state and state.get("scanning"):
+        print(f"scanning {state['scanning']}")
+        return
+    nxt = next_scan()
+    if isinstance(nxt, str):
+        print(nxt)
+    elif state is None:
+        print(f"runner-down {nxt[0]} is due but security-audit.py auto is not running")
+    else:
+        print(f"none: runner up, {nxt[0]} is next")
 
 
 def cmd_record():
@@ -289,9 +365,10 @@ def cmd_rescan():
         "## What To Do\n\n"
         "Each repo is scanned with the `claude-security` plugin on a clean clone of its default branch "
         "(`python3 scripts/security-audit.py prepare <repo>`), at the effort shown. Either or both of:\n\n"
-        f"- **Idle sweeps:** comment `/approve` on this issue. When a sweep has nothing else to do, the main "
-        f"session scans the next due repo, at most {DAILY_CAP} a day, so the month's scans spread over a few days. "
-        "`/park` stops it.\n"
+        "- **Runner:** comment `/approve` on this issue and keep `python3 scripts/security-audit.py auto` running "
+        f"in a tmux session on your machine. It scans the next due repo in a headless session, at most {DAILY_CAP} "
+        "a day, so the month's scans spread over a few days. `/park` stops it. The sweep comments here if the "
+        "runner is not running while a repo is due.\n"
         "- **Yourself:** run `python3 scripts/security-audit.py run` in the `.github` checkout. It scans each due "
         "repo in its own Claude Code session (dynamic workflows must be on in `/config`) and asks before the next "
         "one, so you can check `/usage`.\n\n"
@@ -344,6 +421,16 @@ if __name__ == "__main__":
         cmd_run(args[1:])
     elif args[:1] == ["next"] and len(args) == 1:
         cmd_next()
+    elif args[:1] == ["auto"]:
+        ap = argparse.ArgumentParser(prog="security-audit.py auto")
+        ap.add_argument("--once", action="store_true")
+        ap.add_argument("--interval", type=int, default=30)
+        ap.add_argument("--budget")
+        ap.add_argument("--permission-mode", default="auto")
+        a = ap.parse_args(args[1:])
+        cmd_auto(a.once, a.interval, a.budget, a.permission_mode)
+    elif args[:1] == ["status"] and len(args) == 1:
+        cmd_status()
     elif args[:1] == ["record"] and len(args) == 1:
         cmd_record()
     else:

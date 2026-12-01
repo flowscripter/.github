@@ -662,15 +662,15 @@ def cmd_transitions():
     cache["threads"] = {n: e for n, e in cache.get("threads", {}).items() if n in keep}
     save_cache(cache)
     return {"options": m["options"], "status_field_id": m["status_field_id"], "moves": moves, "threads": stats,
-            "security_next": security_next()}
+            "security": security_status()}
 
 
-def security_next():
-    """The next due security scan as `<repo> <effort> <scan dir>`, or `none: <why>`. The sweep reports it when idle."""
-    r = subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "security-audit.py"), "next"],
+def security_status():
+    """`security-audit.py status`: `record <repo>...`, `runner-down <why>`, `scanning <repo>` or `none: <why>`."""
+    r = subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "security-audit.py"), "status"],
                        capture_output=True, text=True, timeout=120)
     out = (r.stdout.strip().splitlines() or [""])[0]
-    return out if r.returncode == 0 and out else "none: security-audit.py next failed: " + (r.stderr.strip().splitlines() or ["?"])[-1]
+    return out if r.returncode == 0 and out else "none: security-audit.py status failed: " + (r.stderr.strip().splitlines() or ["?"])[-1]
 
 
 def cmd_release(repo):
