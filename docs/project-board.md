@@ -94,4 +94,4 @@ A `vectronic` comment with no command keeps today's rule ("Nick has the last wor
 | `verify` | `flowscripter-verify` |
 | `reply`, `decision` | itself (or an interview, for a decision) |
 | `for-nick` | itself: one comment ending with the `**For Nick:**` line |
-| `security-record` | itself: `security-audit.py record` in a `.github` worktree, one ledger PR per month (branch `chore/security-ledger-YYYY-MM`, pushed again for each scan), and finding proposals per `rules.md` |
+| `security-record` | itself: `security-audit.py record` in a `.github` worktree, one ledger PR per month (branch `chore/security-ledger-YYYY-MM`, pushed again for each scan). Then a `**For Nick:**` comment on the monthly scan issue naming the recorded repos and commits, the ledger PR and the review prompt (see `docs/security.md`), and `sweep.py move` of that issue to Review |

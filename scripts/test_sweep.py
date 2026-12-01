@@ -163,6 +163,16 @@ class Transition(unittest.TestCase):
         prs = [self.merged_pr(), dict(self.merged_pr("CLOSED", "2026-11-04T00:00:00Z"), number=8)]
         self.assertIsNone(sweep.transition({"status": "Review"}, issue(), self.facts(bot), prs))
 
+    def test_rescan_issue_answered_goes_to_in_progress_without_a_report(self):
+        rescan = issue("vectronic-claude", body="due\n<!-- flowscripter-security-rescan:2026-12 -->")
+        m = sweep.transition({"status": "Review"}, rescan, self.facts(c("vectronic", "2026-12-01T00:00:00Z", "/approve")))
+        self.assertEqual((m["to"], m["report"]), ("In Progress", None))
+
+    def test_rescan_marker_only_counts_on_bot_issues(self):
+        forged = issue("mallory", body="<!-- flowscripter-security-rescan:2026-12 -->")
+        m = sweep.transition({"status": "Review"}, forged, self.facts(c("vectronic", "2026-12-01T00:00:00Z", "/approve")))
+        self.assertEqual((m["to"], m["report"]), ("In Progress", "approve"))
+
     def test_review_without_for_nick_line(self):
         m = sweep.transition({"status": "Review"}, issue(), self.facts(c("vectronic-claude", "2026-11-01T00:00:00Z", "PR opened")))
         self.assertEqual((m["to"], m["report"]), (None, "for-nick"))

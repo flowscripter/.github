@@ -46,6 +46,7 @@ MARKER = "<!-- flowscripter-agent:v1 -->"
 FOR_NICK = "**For Nick:**"
 DECIDED = re.compile(r"\A\s*(?:\*\*)?Decided with Nick in session")
 SUBISSUE = re.compile(r"<!-- flowscripter-subissue:([^ ]+) -->")
+RESCAN = "<!-- flowscripter-security-rescan:"
 BOT_ERA = "2026-10-01T00:00:00Z"
 COMMAND = re.compile(r"(?m)^\s*/(approve|go|park|revise)\b(.*)$")
 METRICS = os.path.expanduser("~/.local/state/flowscripter/transitions.jsonl")
@@ -203,6 +204,10 @@ def transition(card, issue, facts, prs=()):
                 return {"to": "Plan", "report": "plan", "reason": "spec PR merged: %s" % merged[-1]["url"]}
             return {"to": None, "report": "split", "reason": "plan PR merged: %s" % merged[-1]["url"]}
         return None
+    if status == "Review" and issue["author"] == BOT and RESCAN in (issue.get("body") or "") \
+            and (facts["nick_last_word"] or facts["decided_in_session"]):
+        return {"to": "In Progress", "report": None,
+                "reason": "monthly scan issue answered; the runner continues until the next scan needs review"}
     if status in ("Review", "Verification") and (facts["nick_last_word"] or facts["decided_in_session"]):
         cmd = facts["latest_command"]
         return {"to": "In Progress", "report": "fix" if status == "Verification" else (cmd or "fix"),
