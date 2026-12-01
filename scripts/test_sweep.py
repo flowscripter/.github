@@ -151,7 +151,16 @@ class Transition(unittest.TestCase):
     def test_review_with_all_prs_merged_reports_verify(self):
         bot = c("vectronic-claude", "2026-11-01T00:00:00Z", "**For Nick:** approve u7")
         m = sweep.transition({"status": "Review"}, issue(), self.facts(bot), [self.merged_pr()])
+        self.assertEqual((m["to"], m["report"]), ("In Progress", "verify"))
+
+    def test_in_progress_with_all_prs_merged_reports_verify(self):
+        bot = c("vectronic-claude", "2026-11-04T00:00:00Z", "merged, waiting on release")
+        m = sweep.transition({"status": "In Progress"}, issue(), self.facts(bot), [self.merged_pr()])
         self.assertEqual((m["to"], m["report"]), (None, "verify"))
+
+    def test_in_progress_with_all_prs_merged_and_nick_last_word_is_not_verify(self):
+        facts = self.facts(c("vectronic-claude", "2026-11-04T00:00:00Z"), c("vectronic", "2026-11-05T00:00:00Z", "more"))
+        self.assertIsNone(sweep.transition({"status": "In Progress"}, issue(), facts, [self.merged_pr()]))
 
     def test_review_with_open_pr_does_not_verify(self):
         bot = c("vectronic-claude", "2026-11-01T00:00:00Z", "**For Nick:** approve u7")
