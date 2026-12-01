@@ -25,7 +25,9 @@
   auto [--once] [--interval MINUTES] [--budget USD] [--permission-mode MODE]
           - for Nick, in a tmux session: every MINUTES (default 30), scan the
             repo `next` names in a headless Claude Code session. --once stops
-            after the first check. Writes STATE so the sweep can see it is up.
+            after the first check. A scan that ended without a report is
+            continued (claude --continue) when its folder matches the current
+            commit and effort. Writes STATE so the sweep can see it is up.
   status  - for the sweep: one line, "record <repo>...", "runner-down <why>",
             "scanning <repo>" or "none: <why>".
   record  - ledger-add every local scan of a due repo that the ledger lacks.
@@ -49,6 +51,7 @@ DEFAULT_EFFORT = "medium"
 DAILY_CAP = 3
 STATE = os.path.expanduser("~/.local/state/flowscripter/security-auto.json")
 SCAN_PROMPT = "Scan the whole repo at {effort}. I accept the time and token cost. Do not propose patches."
+CONTINUE_PROMPT = "Continue the scan. I accept the time and token cost. Do not propose patches."
 RESCAN_TITLE = "security: monthly deep scan due"
 WANT = {
     "secret_scanning": "enabled",
@@ -286,6 +289,24 @@ def runner():
     return state if alive else None
 
 
+def unfinished_scan(repo, effort):
+    """The newest scan dir without a report, if it was started at this effort on the checked-out commit."""
+    d = scan_dir(repo)
+    runs = sorted(r for r in glob.glob(os.path.join(d, "CLAUDE-SECURITY-*"))
+                  if not glob.glob(os.path.join(r, "CLAUDE-SECURITY-REVISION-*.json")))
+    if not runs:
+        return None
+    try:
+        with open(os.path.join(runs[-1], ".claude-security-run", "scan-meta.json")) as f:
+            meta = json.load(f)
+    except (OSError, ValueError):
+        return None
+    head = subprocess.run(["git", "-C", d, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    if meta.get("revision", {}).get("commit") == head and meta.get("effort") == effort:
+        return runs[-1]
+    return None
+
+
 def cmd_auto(once, interval, budget, mode):
     while True:
         write_state()
@@ -297,18 +318,25 @@ def cmd_auto(once, interval, budget, mode):
             repo, effort = nxt
             d = cmd_prepare(repo)
             before = len(local_scans(repo))
-            print(f"{stamp} scanning {repo} at {effort}", flush=True)
+            partial = unfinished_scan(repo, effort)
             write_state(repo)
             cmd = ["claude", "-p", "--agent", "claude-security:claude-security", "--permission-mode", mode]
             if budget:
                 cmd += ["--max-budget-usd", budget]
-            subprocess.run([*cmd, SCAN_PROMPT.format(effort=effort)], cwd=d)
+            if partial:
+                print(f"{stamp} continuing {repo} at {effort} from {os.path.basename(partial)}", flush=True)
+                cmd += ["--continue", CONTINUE_PROMPT]
+            else:
+                print(f"{stamp} scanning {repo} at {effort}", flush=True)
+                cmd += [SCAN_PROMPT.format(effort=effort)]
+            subprocess.run(cmd, cwd=d)
             if len(local_scans(repo)) > before:
                 print(f"{repo}: scan report written", flush=True)
                 if not once:
                     continue
             else:
-                print(f"{repo}: no new scan report; stopping so it is not retried", flush=True)
+                print(f"{repo}: no new scan report; stopping so it is not retried. Starting the runner again "
+                      "continues the scan; delete its CLAUDE-SECURITY-* folder to start over", flush=True)
                 return
         if once:
             return
