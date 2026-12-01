@@ -9,6 +9,15 @@
       "scannedEffort": "medium",
       "status": "scanned"
     },
+    "bun-ffi-loader": {
+      "branch": "main",
+      "commit": "8bb273fb54c241d56b83b412d0461d7b0a644ec1",
+      "dirty": false,
+      "effort": "medium",
+      "scanned": "2026-12-01",
+      "scannedEffort": "medium",
+      "status": "scanned"
+    },
     "cli": {
       "effort": "medium",
       "reason": "rewrite pending",
