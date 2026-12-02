@@ -163,6 +163,22 @@ class Transition(unittest.TestCase):
         m = sweep.transition({"status": "Backlog"}, dict(issue(), open_blockers=0), self.facts())
         self.assertEqual(m["report"], "pickup")
 
+    def test_semantic_release_note_is_not_nicks_last_word(self):
+        note = c("vectronic", "2026-11-02T00:00:00Z", ":tada: This PR is included in version 1.1.42 :tada:\n\nYour semantic-release bot")
+        f = self.facts(c("vectronic-claude", "2026-11-01T00:00:00Z"), note)
+        self.assertFalse(f["nick_last_word"])
+        self.assertTrue(self.facts(c("vectronic-claude", "2026-11-01T00:00:00Z"),
+                                   c("vectronic", "2026-11-02T00:00:00Z", "This PR is included, but please also..."))["nick_last_word"])
+
+    def test_parent_with_every_subissue_closed_reports_verify(self):
+        m = sweep.transition({"status": "In Progress"}, dict(issue(), sub_issues=[30, 30]),
+                             self.facts(c("vectronic-claude", "2026-11-01T00:00:00Z")))
+        self.assertEqual((m["to"], m["report"]), (None, "verify"))
+
+    def test_parent_with_open_subissues_not_reported(self):
+        self.assertIsNone(sweep.transition({"status": "In Progress"}, dict(issue(), sub_issues=[30, 29]),
+                                           self.facts(c("vectronic-claude", "2026-11-01T00:00:00Z"))))
+
     def test_go_unparks(self):
         m = sweep.transition({"status": "Backlog"}, issue(), self.facts(c("vectronic-claude", "2026-11-01T00:00:00Z"),
                                                                          c("vectronic", "2026-11-02T00:00:00Z", "/go")))

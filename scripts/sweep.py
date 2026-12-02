@@ -97,9 +97,15 @@ def is_ours(c):
     return c["author"] == BOT or (c["author"] == NICK and c["at"] < BOT_ERA and MARKER in (c.get("body") or ""))
 
 
+# semantic-release comments on released PRs with PUSH_TO_MAIN_TOKEN, which is Nick's token
+RELEASE_NOTE = re.compile(r"^:tada: This (?:PR|issue) (?:is included in|has been resolved in) version ")
+
+
 def is_nicks(c):
-    """Nick's comments and non-approving reviews. An approval is his merge, not an ask."""
-    return c["author"] == NICK and not is_ours(c) and not (c.get("kind") == "review" and c.get("state") == "APPROVED")
+    """Nick's comments and non-approving reviews. An approval is his merge, not an ask, and a semantic-release
+    note posted with his token is not his either."""
+    return (c["author"] == NICK and not is_ours(c) and not (c.get("kind") == "review" and c.get("state") == "APPROVED")
+            and not RELEASE_NOTE.match(c.get("body") or ""))
 
 
 def nick_review(comments):
@@ -221,6 +227,10 @@ def transition(card, issue, facts, prs=()):
         return {"to": "In Progress", "report": "fix" if status == "Verification" else (cmd or "fix"),
                 "reason": "Nick has the last word" + (" (/%s)" % cmd if cmd else "")}
     rescan = issue["author"] == BOT and RESCAN in (issue.get("body") or "")
+    total, completed = issue.get("sub_issues") or (0, 0)
+    if status == "In Progress" and total and completed == total and not facts["nick_last_word"]:
+        return {"to": None, "report": "verify",
+                "reason": "every sub-issue (%d) is closed: check releases and cascade, then verify the parent" % total}
     if status == "In Progress" and facts["decided_in_session"] and not rescan \
             and not any(p["state"] == "OPEN" for p in prs):
         return {"to": None, "report": "fix", "reason": "session decision with no open PR"}
@@ -273,12 +283,18 @@ def parse_issue(c):
             "author": (c.get("author") or {}).get("login"), "badge": (c.get("status") or {}).get("name"),
             "type": (c.get("issueType") or {}).get("name"), "assignees": [a["login"] for a in c["assignees"]["nodes"]],
             "open_blockers": (c.get("issueDependenciesSummary") or {}).get("blockedBy") or 0,
+            "sub_issues": [(c.get("subIssuesSummary") or {}).get(k) or 0 for k in ("total", "completed")],
             "prs": index_refs(prs).get((repo, c["number"]), [])}
+
+
+# bump when summarize() changes, so cached facts are computed again
+THREAD_VERSION = "2"
 
 
 def thread_key(issue):
     """Changes whenever the issue or a referencing PR changes: a comment, review, push, edit or state change."""
-    return "|".join([issue["updated"]] + sorted("%s#%s@%s" % (p["repo"], p["number"], p["updated"]) for p in issue["prs"]))
+    return "|".join([THREAD_VERSION, issue["updated"]]
+                    + sorted("%s#%s@%s" % (p["repo"], p["number"], p["updated"]) for p in issue["prs"]))
 
 
 def stage_metrics(lines):
@@ -364,7 +380,7 @@ XREF_PAGE = """pageInfo { hasPreviousPage startCursor } nodes { ... on CrossRefe
 # cross-references: GitHub records one whenever a PR body mentions the issue, so no repo's PR list is read.
 ISSUE_FIELDS = """id number url state title updatedAt body author { login } repository { name isArchived isFork }
   status { name } issueType { name } assignees(first: 10) { nodes { login } }
-  issueDependenciesSummary { blockedBy }
+  issueDependenciesSummary { blockedBy } subIssuesSummary { total completed }
   timelineItems(itemTypes: [CROSS_REFERENCED_EVENT], last: 100) { %s }""" % (XREF_PAGE % PR_SUMMARY)
 BOARD_QUERY = """query($cursor: String) { organization(login: "%s") { projectV2(number: %d) {
   items(first: 50, after: $cursor) { pageInfo { hasNextPage endCursor } nodes { id
@@ -668,7 +684,8 @@ def cmd_transitions():
             continue
         keep.add("%s#%s" % k)
         t = cached_thread(issue, cache, stats)
-        mv = transition(card, dict(t["issue"], open_blockers=issue["open_blockers"]), t["facts"], t["prs"])
+        mv = transition(card, dict(t["issue"], open_blockers=issue["open_blockers"], sub_issues=issue["sub_issues"]),
+                        t["facts"], t["prs"])
         if mv:
             if mv["to"]:
                 mv["option_id"] = m["options"].get(mv["to"])
