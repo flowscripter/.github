@@ -2,10 +2,10 @@
   "repos": {
     ".github": {
       "branch": "main",
-      "commit": "df210bb8c6d5430c6135c10f189921a86f1ed855",
-      "dirty": true,
+      "commit": "d0fe3d1ccdc77319beac2d758b31c76e432bd7cc",
+      "dirty": false,
       "effort": "medium",
-      "scanned": "2026-10-15",
+      "scanned": "2026-12-02",
       "scannedEffort": "medium",
       "status": "scanned"
     },
