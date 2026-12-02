@@ -33,6 +33,9 @@
   status  - for the sweep: one line, "record <repo>...", "runner-down <why>",
             "scanning <repo>" or "none: <why>".
   record  - ledger-add every local scan of a due repo that the ledger lacks.
+  review-comment REPO...
+          - print the comment that asks Nick to review the newest scans of
+            the repos, for the main session to post on the monthly issue as is.
 """
 import argparse
 import glob
@@ -531,6 +534,29 @@ def cmd_status():
         print(f"none: runner up, {nxt[0]} is next")
 
 
+def cmd_review_comment(names):
+    month = datetime.now(timezone.utc).strftime("%Y-%m")
+    scans = []
+    for r in names:
+        found = local_scans(r)
+        if not found:
+            sys.exit(f"{r}: no finished scan")
+        scans.append(f"`{r}` (`{found[0][1][:12]}`)")
+    pr = ""
+    for num in gh("api", f"repos/{ORG}/.github/pulls?state=open&per_page=100", "-q", ".[].number").stdout.split():
+        files = gh("api", f"repos/{ORG}/.github/pulls/{num}/files", "-q", ".[].filename", check=False).stdout.split()
+        if "security/scan-ledger.json" in files:
+            pr = num
+            break
+    repos_text = ", ".join(names)
+    print(f"Recorded scans: {', '.join(scans)}. Ledger PR: {'#' + pr if pr else 'none yet'}.\n\n"
+          f"**For Nick:** review the results in a session, then approve the ledger PR. Run `claude` in "
+          f"`~/projects/flowscripter` with:\n\n"
+          f"```\nReview the {month} security scan results for {repos_text} as described in "
+          f".github/docs/security.md (Reviewing Findings) and help me decide on each finding.\n```\n\n"
+          f"<!-- flowscripter-agent:v1 -->")
+
+
 def cmd_record():
     _, local = due()
     for r, _, f in local:
@@ -633,5 +659,7 @@ if __name__ == "__main__":
         cmd_status()
     elif args[:1] == ["record"] and len(args) == 1:
         cmd_record()
+    elif args[:1] == ["review-comment"] and len(args) > 1:
+        cmd_review_comment(args[1:])
     else:
         sys.exit(__doc__)
