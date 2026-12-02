@@ -200,12 +200,18 @@ def groups():
 
 
 def due():
-    """(to_scan, scanned_locally): due repos split by whether a local scan of their HEAD exists."""
+    """(to_scan, scanned_locally): due repos split by whether they were scanned this month (UTC) or at their HEAD.
+    A repo is scanned once a month: commits merged after its scan are covered by next month's range scan."""
     baseline, changed, _, _, heads = groups()
+    ledger = load_ledger()
+    month = datetime.now(timezone.utc).strftime("%Y-%m")
     to_scan, local = [], []
     for r, effort, note in baseline + changed:
-        hit = next((s for s in local_scans(r) if s[1] == heads[r]), None)
-        (local if hit else to_scan).append((r, effort, hit[2] if hit else note))
+        hits = [s for s in local_scans(r) if s[1] == heads[r] or s[0].startswith(month)]
+        if not hits:
+            to_scan.append((r, effort, note))
+        elif hits[0][1] != (ledger.get(r) or {}).get("commit"):
+            local.append((r, effort, hits[0][2]))
     return to_scan, local
 
 
