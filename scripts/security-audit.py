@@ -51,6 +51,7 @@ LEDGER = os.path.join(os.path.dirname(__file__), "..", "security", "scan-ledger.
 SCAN_ROOT = os.path.expanduser("~/projects/flowscripter/worktrees")
 DEFAULT_EFFORT = "medium"
 DAILY_CAP = 3
+REPORTS = os.path.expanduser("~/.local/state/flowscripter/security-reports")
 STATE = os.path.expanduser("~/.local/state/flowscripter/security-auto.json")
 SCAN_PROMPT = "Scan the whole repo at {effort}. I accept the time and token cost. Do not propose patches."
 CHANGES_PROMPT = ("Scan the changes in the range {base}..{head} at {effort}. I accept the time and token cost. "
@@ -150,10 +151,22 @@ def scan_dir(repo):
     return os.path.join(SCAN_ROOT, repo, "security-scan")
 
 
-def local_scans(repo):
-    """Revision records of scans run in the repo's scan dir, newest first."""
-    out = []
+def archive(repo):
+    """Move finished report folders from the repo's scan clone to REPORTS/<repo>, which outlives the clone and is
+    backed up. Skipped while the runner is scanning the repo, as the plugin may still be writing the folder."""
+    state = runner()
+    if state and state.get("scanning") == repo:
+        return
     for f in glob.glob(os.path.join(scan_dir(repo), "CLAUDE-SECURITY-*", "CLAUDE-SECURITY-REVISION-*.json")):
+        os.makedirs(os.path.join(REPORTS, repo), exist_ok=True)
+        os.rename(os.path.dirname(f), os.path.join(REPORTS, repo, os.path.basename(os.path.dirname(f))))
+
+
+def local_scans(repo):
+    """Revision records of the repo's finished scans, newest first."""
+    archive(repo)
+    out = []
+    for f in glob.glob(os.path.join(REPORTS, repo, "CLAUDE-SECURITY-*", "CLAUDE-SECURITY-REVISION-*.json")):
         with open(f) as fh:
             j = json.load(fh)
         out.append((j["generated_at"], j["revision"]["commit"], f))
@@ -234,8 +247,7 @@ def scan_prompt(repo, effort):
 
 def reports(repo):
     """Finished report folders of the repo, oldest first."""
-    return sorted(os.path.dirname(f) for f in glob.glob(os.path.join(scan_dir(repo), "CLAUDE-SECURITY-*",
-                                                                     "CLAUDE-SECURITY-REVISION-*.json")))
+    return sorted(os.path.dirname(f) for _, _, f in local_scans(repo))
 
 
 def open_findings(repo, upto):
@@ -259,10 +271,15 @@ def open_findings(repo, upto):
     return files, [i for i in ids if i not in fixed]
 
 
+def scanned_repos():
+    """Repos with a scan clone or stored reports."""
+    return sorted({os.path.basename(os.path.dirname(d)) for d in glob.glob(os.path.join(SCAN_ROOT, "*", "security-scan"))}
+                  | set(os.listdir(REPORTS) if os.path.isdir(REPORTS) else []))
+
+
 def pending_recheck():
     """(repo, report folder) of a finished change scan whose earlier open findings are not yet rechecked."""
-    for d in glob.glob(os.path.join(SCAN_ROOT, "*", "security-scan")):
-        repo = os.path.basename(os.path.dirname(d))
+    for repo in scanned_repos():
         rs = reports(repo)
         if len(rs) > 1 and not os.path.exists(os.path.join(rs[-1], "CLAUDE-SECURITY-RECHECK.json")) \
                 and open_findings(repo, rs[-1])[1]:
@@ -315,8 +332,7 @@ def next_scan():
     if not approved(n):
         return f"none: .github#{n} has no /approve or /go from vectronic"
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    ran = sum(1 for d in glob.glob(os.path.join(SCAN_ROOT, "*", "security-scan"))
-              for s in local_scans(os.path.basename(os.path.dirname(d))) if s[0].startswith(today))
+    ran = sum(1 for r in scanned_repos() for s in local_scans(r) if s[0].startswith(today))
     if ran >= DAILY_CAP:
         return f"none: {ran} scans already run today (cap {DAILY_CAP})"
     to_scan, _ = due()
@@ -437,6 +453,7 @@ def cmd_auto(only, interval, budget, mode):
             print(f"{stamp} rechecking {len(ids)} earlier findings of {repo}", flush=True)
             write_state(repo, day, spent)
             spent += run_claude(["--permission-mode", "acceptEdits", "--allowedTools", "Read,Grep,Glob,Write",
+                                 "--add-dir", os.path.join(REPORTS, repo),
                                  RECHECK_PROMPT.format(files="\n".join(files), ids=", ".join(ids), out=out)],
                                 scan_dir(repo), budget, spent)
             write_state(None, day, spent)
