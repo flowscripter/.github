@@ -220,7 +220,9 @@ def transition(card, issue, facts, prs=()):
         cmd = facts["latest_command"]
         return {"to": "In Progress", "report": "fix" if status == "Verification" else (cmd or "fix"),
                 "reason": "Nick has the last word" + (" (/%s)" % cmd if cmd else "")}
-    if status == "In Progress" and facts["decided_in_session"] and not any(p["state"] == "OPEN" for p in prs):
+    rescan = issue["author"] == BOT and RESCAN in (issue.get("body") or "")
+    if status == "In Progress" and facts["decided_in_session"] and not rescan \
+            and not any(p["state"] == "OPEN" for p in prs):
         return {"to": None, "report": "fix", "reason": "session decision with no open PR"}
     if status in ("Review", "In Progress") and prs and not any(p["state"] == "OPEN" for p in prs) \
             and not facts["nick_last_word"]:

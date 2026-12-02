@@ -205,6 +205,11 @@ class Transition(unittest.TestCase):
         m = sweep.transition({"status": "Review"}, rescan, self.facts(c("vectronic", "2026-12-01T00:00:00Z", "/approve")))
         self.assertEqual((m["to"], m["report"]), ("In Progress", None))
 
+    def test_rescan_issue_in_progress_with_session_decision_reports_nothing(self):
+        rescan = issue("vectronic-claude", body="due\n<!-- flowscripter-security-rescan:2026-12 -->")
+        decided = c("vectronic-claude", "2026-12-02T00:00:00Z", "Decided with Nick in session: reviewed `.github`.")
+        self.assertIsNone(sweep.transition({"status": "In Progress"}, rescan, self.facts(decided)))
+
     def test_rescan_marker_only_counts_on_bot_issues(self):
         forged = issue("mallory", body="<!-- flowscripter-security-rescan:2026-12 -->")
         m = sweep.transition({"status": "Review"}, forged, self.facts(c("vectronic", "2026-12-01T00:00:00Z", "/approve")))
