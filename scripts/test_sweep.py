@@ -395,6 +395,8 @@ class IssueType(unittest.TestCase):
         self.assertEqual(sweep.issue_type_for("### What\nx\n### Done when\n1. y"), "Task")
         self.assertEqual(sweep.issue_type_for("### What\nx\n### Acceptance criteria\n1. y"), "Change")
         self.assertEqual(sweep.issue_type_for("x <!-- flowscripter-ci-failure:r/w -->"), "Bug")
+        self.assertEqual(sweep.issue_type_for("x <!-- flowscripter-security:r/v3:abc -->"), "Bug")
+        self.assertIsNone(sweep.issue_type_for("x <!-- flowscripter-security-rescan:2026-12 -->"))
         self.assertEqual(sweep.issue_type_for("pkg\n### Acceptance criteria\n<!-- flowscripter-subissue:r#1/a -->"), "Task")
 
     def test_unknown(self):
