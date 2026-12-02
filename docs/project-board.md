@@ -40,7 +40,7 @@ The status is the stage. The assignee shows whose turn it is, so "assigned to me
 
 The loop manages only those two accounts and leaves anyone else assigned. `sweep.py move` sets the assignee with the card, and `sweep.py reconcile --apply` also catches a Spec or Plan PR whose review request changed. Whenever the next step is Nick's, such as a question, a PR to approve or a workflow branch to push, the card goes to Review. The bot's newest comment on the issue then ends with a `**For Nick:**` line saying exactly what to do. `sweep.py transitions` reports `[for-nick]` for a Review or Verification card without one.
 
-The issue type follows the form: Change, Bug or Task. Each form sets it. The loop sets `Task` on sub-issues and `Bug` on CI-failure issues, and `sweep.py reconcile --apply` fills in any open issue whose form headings or marker show its type. Bot proposals get no type.
+The issue type follows the form: Change, Bug or Task. Each form sets it. The loop sets `Task` on sub-issues and `Bug` on CI-failure issues and on security finding issues (marker `flowscripter-security:`), and `sweep.py reconcile --apply` fills in any open issue whose form headings or marker show its type. Bot proposals get no type.
 
 Board workflows (project 4, Workflows): on are Item added to project, Item closed, Auto-close issue and Auto-add sub-issues to project. Off are Sync with issue status (it only matches option names, and Spec, Plan and Verification have no match), Pull request linked to issue and Pull request merged (they would move cards on a closing keyword and skip stages).
 

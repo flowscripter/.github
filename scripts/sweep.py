@@ -58,7 +58,8 @@ BADGE = {"Backlog": "Backlog", "Spec": "Todo", "Plan": "Todo", "In Progress": "I
          "Review": "In review", "Verification": "In review"}
 # Whose turn it is, by board Status. Spec and Plan are Nick's only while a docs PR has his review requested.
 TURN = {"Backlog": None, "In Progress": BOT, "Review": NICK, "Verification": NICK}
-TYPE_HINTS = [("<!-- flowscripter-ci-failure:", "Bug"), ("<!-- flowscripter-subissue:", "Task"),
+TYPE_HINTS = [("<!-- flowscripter-ci-failure:", "Bug"), ("<!-- flowscripter-security:", "Bug"),
+              ("<!-- flowscripter-subissue:", "Task"),
               ("### What happened", "Bug"), ("### Done when", "Task"), ("### Acceptance criteria", "Change")]
 
 
