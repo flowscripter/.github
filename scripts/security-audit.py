@@ -39,6 +39,7 @@ import glob
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -425,7 +426,7 @@ def checkout_unfinished(repo, effort):
 
 
 def run_claude(args, cwd, budget, spent):
-    """Run a headless claude with what is left of today's budget; return the cost it reports."""
+    """Run a headless claude with what is left of today's budget; return (cost, budget_spent)."""
     cmd = ["claude", "-p", "--output-format", "json", *args[:-1]]
     if budget:
         cmd += ["--max-budget-usd", f"{budget - spent:.2f}"]
@@ -435,7 +436,7 @@ def run_claude(args, cwd, budget, spent):
     except ValueError:
         result = {"result": out}
     print(result.get("result", ""), flush=True)
-    return result.get("total_cost_usd") or 0.0
+    return result.get("total_cost_usd") or 0.0, result.get("subtype") == "error_max_budget_usd"
 
 
 def cmd_auto(only, interval, budget, mode):
@@ -458,10 +459,11 @@ def cmd_auto(only, interval, budget, mode):
             out = os.path.join(rep, "CLAUDE-SECURITY-RECHECK.json")
             print(f"{stamp} rechecking {len(ids)} earlier findings of {repo}", flush=True)
             write_state(repo, day, spent)
-            spent += run_claude(["--permission-mode", "acceptEdits", "--allowedTools", "Read,Grep,Glob,Write",
-                                 "--add-dir", os.path.join(REPORTS, repo),
-                                 RECHECK_PROMPT.format(files="\n".join(files), ids=", ".join(ids), out=out)],
-                                scan_dir(repo), budget, spent)
+            cost, _ = run_claude(["--permission-mode", "acceptEdits", "--allowedTools", "Read,Grep,Glob,Write",
+                                  "--add-dir", os.path.join(REPORTS, repo),
+                                  RECHECK_PROMPT.format(files="\n".join(files), ids=", ".join(ids), out=out)],
+                                 scan_dir(repo), budget, spent)
+            spent += cost
             write_state(None, day, spent)
             if not os.path.exists(out):
                 print(f"{repo}: no recheck written (${spent:.2f} spent today); it runs again tomorrow", flush=True)
@@ -495,10 +497,16 @@ def cmd_auto(only, interval, budget, mode):
                   flush=True)
         args = ["--agent", "claude-security:claude-security", "--permission-mode", mode]
         args += ["--continue", prompt] if partial else [prompt]
-        spent += run_claude(args, d, budget, spent)
+        cost, budget_hit = run_claude(args, d, budget, spent)
+        spent += cost
         write_state(None, day, spent)
         if len(reports(repo)) > before:
             print(f"{repo}: scan report written (${spent:.2f} spent today)", flush=True)
+            continue
+        if partial and not budget_hit:
+            print(f"{repo}: {os.path.basename(partial)} could not be continued; deleting it and starting a fresh scan",
+                  flush=True)
+            shutil.rmtree(partial)
             continue
         print(f"{repo}: no scan report yet (${spent:.2f} spent today); it continues tomorrow", flush=True)
         wait_for_tomorrow()
