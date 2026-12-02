@@ -5,7 +5,9 @@ Blocks (exit 2, reason on stderr, which Claude sees):
   1. merging a PR: `gh pr merge` (including --auto), `gh api .../pulls/N/merge`,
      GraphQL mergePullRequest / enablePullRequestAutoMerge
   2. `git push` to a protected branch (main, master), or with --all / --mirror
-  3. GitHub writes (gh write subcommands, non-GET `gh api`, `git push`) whose
+  3. approving a PR: `gh pr review --approve`, `gh api .../pulls/N/reviews` with event=APPROVE,
+     GraphQL addPullRequestReview (not on the mutation allowlist)
+  4. GitHub writes (gh write subcommands, non-GET `gh api`, `git push`) whose
      target owner is not flowscripter, or cannot be worked out
 
 Reads are never blocked. Nick's own `! <cmd>` lines don't go through hooks.
@@ -210,11 +212,33 @@ def check_gh_api(args, cwd):
         return
     if re.search(r"(^|/)pulls/\d+/merge$", path) and write:
         raise Blocked("merging PRs via the API is not allowed; Nick merges")
+    if re.search(r"(^|/)pulls/\d+/reviews(/\d+/events)?$", path) and write and \
+            any(re.search(r"^event=APPROVE$", a, re.I) for a in args):
+        raise Blocked("approving PRs is not allowed; only Nick approves")
     if not write:
         return
     m = re.match(r"^(repos|orgs)/([^/{}]+)/", path + "/")
     if not m or m.group(2).lower() != OWNER:
         raise Blocked(f"gh api write to '{path}': target owner is not {OWNER}")
+
+
+def approves(args):
+    """True when gh pr review args include --approve or -a, also inside a short-flag cluster."""
+    skip = False
+    for a in args:
+        if skip:
+            skip = False
+        elif a in ("-b", "--body", "-F", "--body-file"):
+            skip = True
+        elif a == "--approve" or a.startswith("--approve="):
+            return True
+        elif re.match(r"^-[^-]", a):
+            for ch in a[1:]:
+                if ch == "a":
+                    return True
+                if ch in "bF":
+                    break
+    return False
 
 
 def check_gh(argv, cwd):
@@ -229,6 +253,8 @@ def check_gh(argv, cwd):
         flags = set(args[2:])
         if "--admin" in flags or not flags & {"--auto", "--disable-auto"}:
             raise Blocked("only gh pr merge --auto (or --disable-auto) is allowed: GitHub then merges after Nick approves")
+    if group == "pr" and sub == "review" and approves(args[2:]):
+        raise Blocked("gh pr review --approve is not allowed; only Nick approves")
     if group not in GH_WRITES:
         return
     if GH_WRITES[group] and sub not in GH_WRITES[group]:
