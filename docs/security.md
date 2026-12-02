@@ -7,7 +7,7 @@
 
 The following workflows run on the 1st of each month and can also be started by hand.
 
-- `security-alerts` fails when any non-archived repo has an open high or critical Dependabot alert (checked on each alert's own state, because GitHub's open-alert listing can include alerts that are already fixed), any open CodeQL or secret scanning alert, or has drifted from the org security configuration. A failing run is the signal to triage.
+- `security-alerts` fails when any non-archived repo has an open high or critical Dependabot alert (checked on each alert's own state, because GitHub's open-alert listing can include alerts that are already fixed), any open CodeQL or secret scanning alert, or has drifted from the org security configuration. A failing run is the signal to triage: the sweep opens (or comments on) a `ci: security-alerts failing on main` issue naming the repos, and for alerts moves it to Review for Nick to say which to fix or dismiss, as the bot token can't read them.
 - `security-rescan-issue` opens one issue titled `security: monthly deep scan due YYYY-MM`. It groups repos as Needs baseline, Changed since last scan, Up to date or Deferred, using `security/scan-ledger.json`. It does nothing if the issue for that month already exists.
 
 ## Running the Deep Scans
