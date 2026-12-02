@@ -7,7 +7,7 @@
 
 The following workflows run on the 1st of each month and can also be started by hand.
 
-- `security-alerts` fails when any non-archived repo has an open high or critical Dependabot alert, any open CodeQL or secret scanning alert, or has drifted from the org security configuration. A failing run is the signal to triage.
+- `security-alerts` fails when any non-archived repo has an open high or critical Dependabot alert (checked on each alert's own state, because GitHub's open-alert listing can include alerts that are already fixed), any open CodeQL or secret scanning alert, or has drifted from the org security configuration. A failing run is the signal to triage.
 - `security-rescan-issue` opens one issue titled `security: monthly deep scan due YYYY-MM`. It groups repos as Needs baseline, Changed since last scan, Up to date or Deferred, using `security/scan-ledger.json`. It does nothing if the issue for that month already exists.
 
 ## Running the Deep Scans
@@ -48,11 +48,11 @@ After recording, the main session comments on the monthly issue:
 
 > Recorded scans: `<repo>` (`<short commit>`), ... Ledger PR: #N.
 >
-> **For Nick:** review the results in a session. Run `claude` in `~/projects/flowscripter` with: `Review the YYYY-MM security scan results for <repos> and help me decide on each finding.`
+> **For Nick:** review the results in a session. Run `claude` in `~/projects/flowscripter` with: `Review the YYYY-MM security scan results for <repos> as described in .github/docs/security.md (Reviewing Findings) and help me decide on each finding.`
 
 The comment is the same whether or not a scan found anything, so neither it nor the card move shows which repos have findings. Each scan gets one such comment; scans recorded while the issue already waits on Nick get their own comment and join the same review.
 
-In the review session, Claude reads each repo's `CLAUDE-SECURITY-RESULTS.md` in `~/.local/state/flowscripter/security-reports/<repo>/` and, after a range scan, its `CLAUDE-SECURITY-RECHECK.json`, so Nick sees which earlier findings are fixed (Nick can then close their issues or advisories) and which are still present. It skips findings already in the memory file `reference_security_findings.md`, and checks each new one against the code. For each, Nick decides: a public issue (described at a high level), a private security advisory, accepted, or dismissed. Claude records the decision in `reference_security_findings.md`, raises what was decided (public issues go on the board), and ends with a `Decided with Nick in session` comment on the monthly issue that names only the repos reviewed. `security-audit.py due` lists what is left to scan and what is scanned but not recorded.
+In the review session, Claude reads each repo's `CLAUDE-SECURITY-RESULTS.md` in `~/.local/state/flowscripter/security-reports/<repo>/` and, after a range scan, its `CLAUDE-SECURITY-RECHECK.json`, so Nick sees which earlier findings are fixed (Nick can then close their issues or advisories) and which are still present. It skips findings already in the memory file `reference_security_findings.md`, and checks each new one against the code. For each, Nick decides: a public issue (described at a high level), a private security advisory, accepted, or dismissed. Claude records the decision in `reference_security_findings.md`, raises what was decided (public issues go on the board), and ends with a `Decided with Nick in session` comment on the monthly issue that names only the repos reviewed. That comment is what moves the issue back to In Progress, so the session isn't finished without it. The ledger needs nothing from the review session: the main session records each scan in the month's ledger PR before the review is asked for. `security-audit.py due` lists what is left to scan and what is scanned but not recorded.
 
 `security-alerts` uses `AUDIT_REPO_TOKEN`. `security-rescan-issue` needs an org secret `CLAUDE_CREATE_TICKET_TOKEN`: a fine-grained personal access token created by the machine account, with the flowscripter org as resource owner, and Issues (read and write), Contents (read) and Metadata (read) permissions. Both tokens expire, so renew them before then.
 
