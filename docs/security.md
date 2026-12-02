@@ -44,11 +44,15 @@ Findings are reviewed with Nick in a session, never decided by the loop alone. T
 
 `sweep.py transitions` makes the move back to In Progress. The main session makes the moves to Review with `sweep.py move` when it posts the comment.
 
-After recording, the main session comments on the monthly issue:
+After recording, the main session posts on the monthly issue exactly what `security-audit.py review-comment <repos>` prints, never its own wording. For example:
 
 > Recorded scans: `<repo>` (`<short commit>`), ... Ledger PR: #N.
 >
-> **For Nick:** review the results in a session. Run `claude` in `~/projects/flowscripter` with: `Review the YYYY-MM security scan results for <repos> as described in .github/docs/security.md (Reviewing Findings) and help me decide on each finding.`
+> **For Nick:** review the results in a session, then approve the ledger PR. Run `claude` in `~/projects/flowscripter` with:
+>
+> ```
+> Review the YYYY-MM security scan results for <repos> as described in .github/docs/security.md (Reviewing Findings) and help me decide on each finding.
+> ```
 
 The comment is the same whether or not a scan found anything, so neither it nor the card move shows which repos have findings. Each scan gets one such comment; scans recorded while the issue already waits on Nick get their own comment and join the same review.
 
@@ -73,6 +77,7 @@ python3 scripts/security-audit.py next
 python3 scripts/security-audit.py auto [REPO] [--interval MINUTES] [--budget USD] [--permission-mode MODE]
 python3 scripts/security-audit.py status
 python3 scripts/security-audit.py record
+python3 scripts/security-audit.py review-comment REPO...
 ```
 
 `ledger-add` records a finished scan from the revision file in the scan output directory.
