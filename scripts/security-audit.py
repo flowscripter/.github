@@ -22,14 +22,14 @@
   next    - print "<repo> <effort> <scan dir>" for the next repo to scan, if
             the open monthly scan issue has a /approve or /go from vectronic
             and fewer than DAILY_CAP scans were run today.
-  auto [--once] [--interval MINUTES] [--budget USD] [--permission-mode MODE] [--resumes N]
-          - for Nick, in a tmux session: every MINUTES (default 30), scan the
-            repo `next` names in a headless Claude Code session. --once stops
-            after the first check. A scan that ends without a report (budget
-            spent) is continued (claude --continue) up to N times (default 3),
-            each with its own --budget, while its folder matches the current
-            commit and effort; then the runner stops. Writes STATE so the
-            sweep can see it is up.
+  auto [REPO] [--interval MINUTES] [--budget USD] [--permission-mode MODE]
+          - for Nick, in a tmux session: scan the repo `next` names in a
+            headless Claude Code session, checking every MINUTES (default 30)
+            while none is ready, and exit once every due repo is scanned. With
+            REPO, scan only that repo and exit when its report is written.
+            Spends at most USD per UTC day; a scan that ends without a report
+            waits for the next day and is continued (claude --continue) on its
+            own commit. Writes STATE so the sweep can see it is up.
   status  - for the sweep: one line, "record <repo>...", "runner-down <why>",
             "scanning <repo>" or "none: <why>".
   record  - ledger-add every local scan of a due repo that the ledger lacks.
@@ -273,10 +273,28 @@ def cmd_next():
     print(nxt if isinstance(nxt, str) else f"{nxt[0]} {nxt[1]} {scan_dir(nxt[0])}")
 
 
-def write_state(scanning=None):
+def write_state(scanning=None, day=None, spent=0.0):
     os.makedirs(os.path.dirname(STATE), exist_ok=True)
     with open(STATE, "w") as f:
-        json.dump({"pid": os.getpid(), "updated": datetime.now(timezone.utc).isoformat(), "scanning": scanning}, f)
+        json.dump({"pid": os.getpid(), "updated": datetime.now(timezone.utc).isoformat(), "scanning": scanning,
+                   "day": day, "spent": spent}, f)
+
+
+def read_spent(day):
+    """USD the runner has spent on scans on this UTC day, from STATE."""
+    try:
+        with open(STATE) as f:
+            state = json.load(f)
+    except (OSError, ValueError):
+        return 0.0
+    return state.get("spent", 0.0) if state.get("day") == day else 0.0
+
+
+def wait_for_tomorrow():
+    now = datetime.now(timezone.utc)
+    secs = 86400 - (now.hour * 3600 + now.minute * 60 + now.second) + 60
+    print(f"{now.strftime('%Y-%m-%d %H:%M')} waiting until tomorrow (UTC) to continue", flush=True)
+    time.sleep(secs)
 
 
 def runner():
@@ -325,48 +343,60 @@ def checkout_unfinished(repo, effort):
         subprocess.run(["git", "-C", d, "checkout", "--quiet", "--detach", commit], check=False)
 
 
-def cmd_auto(once, interval, budget, mode, resumes):
+def cmd_auto(only, interval, budget, mode):
+    """Scan due repos (or only the named one) until none is left, spending at most `budget` USD a UTC day."""
+    reports = len(local_scans(only)) if only else 0
     while True:
-        write_state()
-        nxt = next_scan()
+        day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        spent = read_spent(day)
+        write_state(None, day, spent)
         stamp = datetime.now().strftime("%Y-%m-%d %H:%M")
+        if budget and spent >= budget:
+            print(f"{stamp} today's budget is spent (${spent:.2f} of ${budget:.2f})", flush=True)
+            wait_for_tomorrow()
+            continue
+        if only:
+            if len(local_scans(only)) > reports:
+                return
+            entry = load_ledger().get(only) or {}
+            nxt = (only, entry.get("effort", DEFAULT_EFFORT))
+        else:
+            nxt = next_scan()
         if isinstance(nxt, str):
             print(f"{stamp} {nxt}", flush=True)
-        else:
-            repo, effort = nxt
-            d = cmd_prepare(repo)
-            checkout_unfinished(repo, effort)
-            before = len(local_scans(repo))
-            write_state(repo)
-            for attempt in range(resumes + 1):
-                partial = unfinished_scan(repo, effort)
-                cmd = ["claude", "-p", "--agent", "claude-security:claude-security", "--permission-mode", mode]
-                if budget:
-                    cmd += ["--max-budget-usd", budget]
-                stamp = datetime.now().strftime("%Y-%m-%d %H:%M")
-                if partial:
-                    print(f"{stamp} continuing {repo} at {effort} from {os.path.basename(partial)}", flush=True)
-                    cmd += ["--continue", CONTINUE_PROMPT]
-                else:
-                    print(f"{stamp} scanning {repo} at {effort}", flush=True)
-                    cmd += [SCAN_PROMPT.format(effort=effort)]
-                subprocess.run(cmd, cwd=d)
-                if len(local_scans(repo)) > before:
-                    break
-                if attempt < resumes:
-                    print(f"{repo}: no scan report yet; continuing ({attempt + 1} of {resumes})", flush=True)
-            if len(local_scans(repo)) > before:
-                print(f"{repo}: scan report written", flush=True)
-                if not once:
-                    continue
-            else:
-                print(f"{repo}: no scan report after {resumes} continues; stopping so it is not retried. "
-                      "Starting the runner again continues the scan; delete its CLAUDE-SECURITY-* folder to "
-                      "start over", flush=True)
+            if nxt.startswith("none: every due repo is scanned"):
                 return
-        if once:
-            return
-        time.sleep(interval * 60)
+            time.sleep(interval * 60)
+            continue
+        repo, effort = nxt
+        d = cmd_prepare(repo)
+        checkout_unfinished(repo, effort)
+        before = len(local_scans(repo))
+        write_state(repo, day, spent)
+        cmd = ["claude", "-p", "--output-format", "json", "--agent", "claude-security:claude-security",
+               "--permission-mode", mode]
+        if budget:
+            cmd += ["--max-budget-usd", f"{budget - spent:.2f}"]
+        partial = unfinished_scan(repo, effort)
+        if partial:
+            print(f"{stamp} continuing {repo} at {effort} from {os.path.basename(partial)}", flush=True)
+            cmd += ["--continue", CONTINUE_PROMPT]
+        else:
+            print(f"{stamp} scanning {repo} at {effort}", flush=True)
+            cmd += [SCAN_PROMPT.format(effort=effort)]
+        out = subprocess.run(cmd, cwd=d, capture_output=True, text=True).stdout
+        try:
+            result = json.loads(out)
+        except ValueError:
+            result = {"result": out}
+        spent += result.get("total_cost_usd") or 0.0
+        write_state(None, day, spent)
+        print(result.get("result", ""), flush=True)
+        if len(local_scans(repo)) > before:
+            print(f"{repo}: scan report written (${spent:.2f} spent today)", flush=True)
+            continue
+        print(f"{repo}: no scan report yet (${spent:.2f} spent today); it continues tomorrow", flush=True)
+        wait_for_tomorrow()
 
 
 def cmd_status():
@@ -479,13 +509,12 @@ if __name__ == "__main__":
         cmd_next()
     elif args[:1] == ["auto"]:
         ap = argparse.ArgumentParser(prog="security-audit.py auto")
-        ap.add_argument("--once", action="store_true")
+        ap.add_argument("repo", nargs="?")
         ap.add_argument("--interval", type=int, default=30)
-        ap.add_argument("--budget")
+        ap.add_argument("--budget", type=float)
         ap.add_argument("--permission-mode", default="auto")
-        ap.add_argument("--resumes", type=int, default=3)
         a = ap.parse_args(args[1:])
-        cmd_auto(a.once, a.interval, a.budget, a.permission_mode, a.resumes)
+        cmd_auto(a.repo, a.interval, a.budget, a.permission_mode)
     elif args[:1] == ["status"] and len(args) == 1:
         cmd_status()
     elif args[:1] == ["record"] and len(args) == 1:
