@@ -109,6 +109,17 @@ def main():
         (fs, "git push origin main 2>&1 | tail -1", True),
         (fs, "gh pr merge 3 >out.txt", True),
         (fs, "gh pr create -R flowscripter/example-cli --title t --body-file b.md &> /dev/null", False),
+        (fs, "gh pr review 12 --approve -R flowscripter/example-cli", True),
+        (fs, "gh pr review 12 -a -R flowscripter/example-cli", True),
+        (fs, "gh pr review 12 -ab ok -R flowscripter/example-cli", True),
+        (fs, "rtk gh pr review --approve=true 12 -R flowscripter/example-cli", True),
+        (fs, "gh pr review 12 --comment -b 'not --approve, -a' -R flowscripter/example-cli", False),
+        (fs, "gh pr review 12 -r -b 'needs a test' -R flowscripter/example-cli", False),
+        (fs, "gh api -X POST repos/flowscripter/example-cli/pulls/4/reviews -f event=APPROVE", True),
+        (fs, "gh api repos/flowscripter/example-cli/pulls/4/reviews -f event=approve", True),
+        (fs, "gh api -X POST repos/flowscripter/example-cli/pulls/4/reviews/9/events -f event=APPROVE", True),
+        (fs, "gh api -X POST repos/flowscripter/example-cli/pulls/4/reviews -f event=COMMENT -f body=x", False),
+        (fs, "gh api graphql -f query='mutation { addPullRequestReview(input: {pullRequestId: \"x\", event: APPROVE}) { clientMutationId } }'", True),
     ]
     failures = 0
     for cwd, cmd, expect, *opt in cases:
