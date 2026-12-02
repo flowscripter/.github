@@ -119,7 +119,8 @@ def audit_repo(name):
     if dep is None:
         problems.append("cannot read Dependabot alerts")
     else:
-        bad = [a for a in dep if a["security_advisory"]["severity"] in ("high", "critical")]
+        # the state=open listing can include alerts that are already fixed (plugin-api#118), so check each state
+        bad = [a for a in dep if a["state"] == "open" and a["security_advisory"]["severity"] in ("high", "critical")]
         if bad:
             problems.append(f"{len(bad)} open high/critical Dependabot alerts")
 
