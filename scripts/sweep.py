@@ -58,7 +58,8 @@ BADGE = {"Backlog": "Backlog", "Spec": "Todo", "Plan": "Todo", "In Progress": "I
          "Review": "In review", "Verification": "In review"}
 # Whose turn it is, by board Status. Spec and Plan are Nick's only while a docs PR has his review requested.
 TURN = {"Backlog": None, "In Progress": BOT, "Review": NICK, "Verification": NICK}
-TYPE_HINTS = [("<!-- flowscripter-ci-failure:", "Bug"), ("<!-- flowscripter-subissue:", "Task"),
+TYPE_HINTS = [("<!-- flowscripter-ci-failure:", "Bug"), ("<!-- flowscripter-security:", "Bug"),
+              ("<!-- flowscripter-subissue:", "Task"),
               ("### What happened", "Bug"), ("### Done when", "Task"), ("### Acceptance criteria", "Change")]
 
 
@@ -219,7 +220,9 @@ def transition(card, issue, facts, prs=()):
         cmd = facts["latest_command"]
         return {"to": "In Progress", "report": "fix" if status == "Verification" else (cmd or "fix"),
                 "reason": "Nick has the last word" + (" (/%s)" % cmd if cmd else "")}
-    if status == "In Progress" and facts["decided_in_session"] and not any(p["state"] == "OPEN" for p in prs):
+    rescan = issue["author"] == BOT and RESCAN in (issue.get("body") or "")
+    if status == "In Progress" and facts["decided_in_session"] and not rescan \
+            and not any(p["state"] == "OPEN" for p in prs):
         return {"to": None, "report": "fix", "reason": "session decision with no open PR"}
     if status in ("Review", "In Progress") and prs and not any(p["state"] == "OPEN" for p in prs) \
             and not facts["nick_last_word"]:

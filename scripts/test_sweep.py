@@ -205,6 +205,11 @@ class Transition(unittest.TestCase):
         m = sweep.transition({"status": "Review"}, rescan, self.facts(c("vectronic", "2026-12-01T00:00:00Z", "/approve")))
         self.assertEqual((m["to"], m["report"]), ("In Progress", None))
 
+    def test_rescan_issue_in_progress_with_session_decision_reports_nothing(self):
+        rescan = issue("vectronic-claude", body="due\n<!-- flowscripter-security-rescan:2026-12 -->")
+        decided = c("vectronic-claude", "2026-12-02T00:00:00Z", "Decided with Nick in session: reviewed `.github`.")
+        self.assertIsNone(sweep.transition({"status": "In Progress"}, rescan, self.facts(decided)))
+
     def test_rescan_marker_only_counts_on_bot_issues(self):
         forged = issue("mallory", body="<!-- flowscripter-security-rescan:2026-12 -->")
         m = sweep.transition({"status": "Review"}, forged, self.facts(c("vectronic", "2026-12-01T00:00:00Z", "/approve")))
@@ -428,6 +433,8 @@ class IssueType(unittest.TestCase):
         self.assertEqual(sweep.issue_type_for("### What\nx\n### Done when\n1. y"), "Task")
         self.assertEqual(sweep.issue_type_for("### What\nx\n### Acceptance criteria\n1. y"), "Change")
         self.assertEqual(sweep.issue_type_for("x <!-- flowscripter-ci-failure:r/w -->"), "Bug")
+        self.assertEqual(sweep.issue_type_for("x <!-- flowscripter-security:r/v3:abc -->"), "Bug")
+        self.assertIsNone(sweep.issue_type_for("x <!-- flowscripter-security-rescan:2026-12 -->"))
         self.assertEqual(sweep.issue_type_for("pkg\n### Acceptance criteria\n<!-- flowscripter-subissue:r#1/a -->"), "Task")
 
     def test_unknown(self):
