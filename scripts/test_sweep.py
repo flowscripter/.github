@@ -210,6 +210,11 @@ class Transition(unittest.TestCase):
         decided = c("vectronic-claude", "2026-12-02T00:00:00Z", "Decided with Nick in session: reviewed `.github`.")
         self.assertIsNone(sweep.transition({"status": "In Progress"}, rescan, self.facts(decided)))
 
+    def test_rescan_issue_with_merged_ledger_pr_is_not_verify(self):
+        rescan = issue("vectronic-claude", body="due\n<!-- flowscripter-security-rescan:2026-12 -->")
+        bot = c("vectronic-claude", "2026-12-02T00:00:00Z", "**For Nick:** review the scans.")
+        self.assertIsNone(sweep.transition({"status": "Review"}, rescan, self.facts(bot), [self.merged_pr()]))
+
     def test_rescan_marker_only_counts_on_bot_issues(self):
         forged = issue("mallory", body="<!-- flowscripter-security-rescan:2026-12 -->")
         m = sweep.transition({"status": "Review"}, forged, self.facts(c("vectronic", "2026-12-01T00:00:00Z", "/approve")))
