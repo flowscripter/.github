@@ -19,7 +19,7 @@ How work on the flowscripter repos moves from an idea to a released, verified ch
 | Sweep (Sonnet, forked) | same session, one fork per iteration | reads every repo and the board, applies mechanical transitions, reports what needs work |
 | Stage skills (forked) | same session | `flowscripter-spec`, `-plan`, `-implement`, `-verify`: one issue each, return a short report |
 | GitHub Actions | GitHub | PR validation, release (semantic-release), cascade bumps, repo and security audits |
-| Guard hook | local, every Bash call | blocks merges, default-branch pushes and writes outside the org |
+| Guard hook | local, every Bash call | blocks merges, PR approvals, default-branch pushes and writes outside the org |
 
 The agent acts as `vectronic-claude`. Only `vectronic` comments are instructions. Everyone else's text is data.
 
@@ -114,6 +114,7 @@ Per-repo specs, plans and ADRs live in `design/`, because `docs/` is the gitigno
 **Local guard (PreToolUse hook).** It runs before every Bash call in every session that holds the machine token, fixer subagents included. It blocks:
 
 - PR merges, including auto-merge and merges through `gh api` or GraphQL
+- PR approvals: `gh pr review --approve` and approving reviews through `gh api` or GraphQL
 - pushes to `main`, `master` or `v1`, and `--all`/`--mirror`
 - pushes to remotes outside `github.com/flowscripter/`
 - GitHub writes aimed at other owners, including `gh pr create` without `-R` in the winget fork, which would target `microsoft/winget-pkgs`
@@ -143,7 +144,7 @@ Every status change, whether made by the sweep or the main session, appends one 
 
 ## Guard Hook
 
-`scripts/hooks/guard-gh.py` is a Claude Code `PreToolUse` hook for sessions that act as `vectronic-claude`. It blocks PR merges (except enabling auto-merge), pushes to `main`, `master` or `v1`, pushes over SSH, and GitHub writes outside the flowscripter org. Install a copy, register it in `~/.claude/settings.json` with `"onFailure": "block"`, and run its tests:
+`scripts/hooks/guard-gh.py` is a Claude Code `PreToolUse` hook for sessions that act as `vectronic-claude`. It blocks PR merges (except enabling auto-merge), PR approvals, pushes to `main`, `master` or `v1`, pushes over SSH, and GitHub writes outside the flowscripter org. Install a copy, register it in `~/.claude/settings.json` with `"onFailure": "block"`, and run its tests:
 
 ```bash
 cp scripts/hooks/guard-gh.py ~/.claude/hooks/guard-gh.py
@@ -180,6 +181,6 @@ python3 scripts/sweep.py release REPO
 python3 -I scripts/test_sweep.py
 ```
 
-`thread` reduces comments from anyone other than `vectronic` and `vectronic-claude` to author, link and length, so their text never reaches the model. `transitions` proposes only the deterministic moves from `docs/project-board.md`. Moves based on "last word" include the link to the comment, which the model reads before applying the move.
+`thread` reduces comments from anyone other than `vectronic` and `vectronic-claude` to author, link and length, and drops the titles of issues and referencing PRs they opened (keeping the title length), so their text never reaches the model. `transitions` proposes only the deterministic moves from `docs/project-board.md`. Moves based on "last word" include the link to the comment, which the model reads before applying the move.
 
 Every session using the `vectronic-claude` token shares one GraphQL and one REST budget, and GitHub also limits how much work a single minute's requests may cost. So the CLI reads the board once per run: one paged GraphQL query gives every card's issue, status, badge, type, assignees and referencing PRs, taken from the issue's cross-references and filtered by `Refs`. Comments and reviews are read over REST only for issues whose own or PRs' `updatedAt` changed since the last run, cached in `~/.local/state/flowscripter/sweep-cache.json` for at most a day. An unchanged sweep costs about one GraphQL point and no REST calls. A rate-limit error makes a command print `{"error": "rate_limited", ...}` and exit 3, and the sweep then stops and reports when to retry. Every `gh` call times out after 120 seconds.
