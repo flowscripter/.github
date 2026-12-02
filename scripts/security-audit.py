@@ -22,12 +22,14 @@
   next    - print "<repo> <effort> <scan dir>" for the next repo to scan, if
             the open monthly scan issue has a /approve or /go from vectronic
             and fewer than DAILY_CAP scans were run today.
-  auto [--once] [--interval MINUTES] [--budget USD] [--permission-mode MODE]
+  auto [--once] [--interval MINUTES] [--budget USD] [--permission-mode MODE] [--resumes N]
           - for Nick, in a tmux session: every MINUTES (default 30), scan the
             repo `next` names in a headless Claude Code session. --once stops
-            after the first check. A scan that ended without a report is
-            continued (claude --continue) when its folder matches the current
-            commit and effort. Writes STATE so the sweep can see it is up.
+            after the first check. A scan that ends without a report (budget
+            spent) is continued (claude --continue) up to N times (default 3),
+            each with its own --budget, while its folder matches the current
+            commit and effort; then the runner stops. Writes STATE so the
+            sweep can see it is up.
   status  - for the sweep: one line, "record <repo>...", "runner-down <why>",
             "scanning <repo>" or "none: <why>".
   record  - ledger-add every local scan of a due repo that the ledger lacks.
@@ -307,7 +309,7 @@ def unfinished_scan(repo, effort):
     return None
 
 
-def cmd_auto(once, interval, budget, mode):
+def cmd_auto(once, interval, budget, mode, resumes):
     while True:
         write_state()
         nxt = next_scan()
@@ -318,25 +320,32 @@ def cmd_auto(once, interval, budget, mode):
             repo, effort = nxt
             d = cmd_prepare(repo)
             before = len(local_scans(repo))
-            partial = unfinished_scan(repo, effort)
             write_state(repo)
-            cmd = ["claude", "-p", "--agent", "claude-security:claude-security", "--permission-mode", mode]
-            if budget:
-                cmd += ["--max-budget-usd", budget]
-            if partial:
-                print(f"{stamp} continuing {repo} at {effort} from {os.path.basename(partial)}", flush=True)
-                cmd += ["--continue", CONTINUE_PROMPT]
-            else:
-                print(f"{stamp} scanning {repo} at {effort}", flush=True)
-                cmd += [SCAN_PROMPT.format(effort=effort)]
-            subprocess.run(cmd, cwd=d)
+            for attempt in range(resumes + 1):
+                partial = unfinished_scan(repo, effort)
+                cmd = ["claude", "-p", "--agent", "claude-security:claude-security", "--permission-mode", mode]
+                if budget:
+                    cmd += ["--max-budget-usd", budget]
+                stamp = datetime.now().strftime("%Y-%m-%d %H:%M")
+                if partial:
+                    print(f"{stamp} continuing {repo} at {effort} from {os.path.basename(partial)}", flush=True)
+                    cmd += ["--continue", CONTINUE_PROMPT]
+                else:
+                    print(f"{stamp} scanning {repo} at {effort}", flush=True)
+                    cmd += [SCAN_PROMPT.format(effort=effort)]
+                subprocess.run(cmd, cwd=d)
+                if len(local_scans(repo)) > before:
+                    break
+                if attempt < resumes:
+                    print(f"{repo}: no scan report yet; continuing ({attempt + 1} of {resumes})", flush=True)
             if len(local_scans(repo)) > before:
                 print(f"{repo}: scan report written", flush=True)
                 if not once:
                     continue
             else:
-                print(f"{repo}: no new scan report; stopping so it is not retried. Starting the runner again "
-                      "continues the scan; delete its CLAUDE-SECURITY-* folder to start over", flush=True)
+                print(f"{repo}: no scan report after {resumes} continues; stopping so it is not retried. "
+                      "Starting the runner again continues the scan; delete its CLAUDE-SECURITY-* folder to "
+                      "start over", flush=True)
                 return
         if once:
             return
@@ -457,8 +466,9 @@ if __name__ == "__main__":
         ap.add_argument("--interval", type=int, default=30)
         ap.add_argument("--budget")
         ap.add_argument("--permission-mode", default="auto")
+        ap.add_argument("--resumes", type=int, default=3)
         a = ap.parse_args(args[1:])
-        cmd_auto(a.once, a.interval, a.budget, a.permission_mode)
+        cmd_auto(a.once, a.interval, a.budget, a.permission_mode, a.resumes)
     elif args[:1] == ["status"] and len(args) == 1:
         cmd_status()
     elif args[:1] == ["record"] and len(args) == 1:
