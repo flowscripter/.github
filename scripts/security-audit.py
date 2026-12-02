@@ -309,6 +309,22 @@ def unfinished_scan(repo, effort):
     return None
 
 
+def checkout_unfinished(repo, effort):
+    """Check out the commit of the newest scan dir without a report, if it was started at this effort, so a
+    scan that stopped on its budget can be continued after the default branch has moved on."""
+    d = scan_dir(repo)
+    runs = sorted(r for r in glob.glob(os.path.join(d, "CLAUDE-SECURITY-*"))
+                  if not glob.glob(os.path.join(r, "CLAUDE-SECURITY-REVISION-*.json")))
+    try:
+        with open(os.path.join(runs[-1], ".claude-security-run", "scan-meta.json")) as f:
+            meta = json.load(f)
+    except (IndexError, OSError, ValueError):
+        return
+    commit = meta.get("revision", {}).get("commit")
+    if commit and meta.get("effort") == effort:
+        subprocess.run(["git", "-C", d, "checkout", "--quiet", "--detach", commit], check=False)
+
+
 def cmd_auto(once, interval, budget, mode, resumes):
     while True:
         write_state()
@@ -319,6 +335,7 @@ def cmd_auto(once, interval, budget, mode, resumes):
         else:
             repo, effort = nxt
             d = cmd_prepare(repo)
+            checkout_unfinished(repo, effort)
             before = len(local_scans(repo))
             write_state(repo)
             for attempt in range(resumes + 1):
