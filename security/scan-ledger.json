@@ -30,19 +30,19 @@
     },
     "dynamic-cli-framework": {
       "branch": "main",
-      "commit": "3e014c57408238151ccf2dbf04ac6d927fc995d4",
-      "dirty": true,
+      "commit": "455639d90a92fb6cc28a9eba9cd812cf889a28fc",
+      "dirty": false,
       "effort": "high",
-      "scanned": "2026-10-15",
+      "scanned": "2026-12-02",
       "scannedEffort": "high",
       "status": "scanned"
     },
     "dynamic-cli-framework-api": {
-      "branch": "feat/service-lifecycle-redesign",
-      "commit": "160395f674b0a93ea0b96819d66b0f940c4a779b",
-      "dirty": true,
+      "branch": "main",
+      "commit": "3f58e7827cc766190a6cdeffa5cff12a620b3612",
+      "dirty": false,
       "effort": "medium",
-      "scanned": "2026-10-15",
+      "scanned": "2026-12-02",
       "scannedEffort": "medium",
       "status": "scanned"
     },

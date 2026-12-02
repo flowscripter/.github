@@ -6,7 +6,7 @@
   sweep.py prs                   open PRs by the bot and by Nick, org-wide: draft, merge state, review decision,
                                  checks, auto-merge, assignees, Nick's review request and the Refs they carry
   sweep.py thread REPO NUMBER    an issue and every PR referencing it, with comments.
-                                 Text from untrusted authors is replaced by author, link and length.
+                                 Bodies and titles from untrusted authors are replaced by author, link and length.
   sweep.py transitions           deterministic board moves (see docs/project-board.md)
   sweep.py move REPO NUMBER STATUS [--by sweep|main] [--reason TEXT]
                                  add the issue to the board if needed, set its Status, issue status and assignee,
@@ -115,6 +115,13 @@ def redact(c):
         return c
     return {"author": c["author"], "at": c["at"], "url": c.get("url"), "length": len(c.get("body") or ""),
             "untrusted": True}
+
+
+def redact_title(item):
+    """Issue or PR summary with its title dropped unless a trusted author wrote it."""
+    if item.get("author") in TRUSTED:
+        return item
+    return dict(item, title=None, title_length=len(item.get("title") or ""), untrusted=True)
 
 
 def summarize(comments):
@@ -237,7 +244,7 @@ def index_refs(prs):
     for p in prs:
         for ref in sorted(pr_refs(p["repo"], p.get("body"))):
             out[ref].append({"repo": p["repo"], "number": p["number"], "state": p["state"].upper(),
-                             "title": p["title"], "url": p["url"], "draft": p.get("isDraft", False),
+                             "title": p["title"], "author": p.get("author"), "url": p["url"], "draft": p.get("isDraft", False),
                              "nick_requested": any(r.get("login") == NICK for r in p.get("reviewRequests") or []),
                              "updated": p.get("updatedAt")})
     return out
@@ -256,7 +263,7 @@ def parse_issue(c):
             continue
         seen.add(key)
         prs.append({"repo": key[0], "number": s["number"], "state": s["state"], "title": s["title"], "url": s["url"],
-                    "body": s.get("body"), "isDraft": s.get("isDraft", False), "updatedAt": s["updatedAt"],
+                    "author": (s.get("author") or {}).get("login"), "body": s.get("body"), "isDraft": s.get("isDraft", False), "updatedAt": s["updatedAt"],
                     "reviewRequests": [{"login": (r.get("requestedReviewer") or {}).get("login")}
                                        for r in s["reviewRequests"]["nodes"]]})
     return {"id": c["id"], "repo": repo, "number": c["number"], "url": c["url"], "state": c["state"],
@@ -347,7 +354,7 @@ def issue_type_for(body):
 
 CACHE = os.path.expanduser("~/.local/state/flowscripter/sweep-cache.json")
 CACHE_TTL = timedelta(hours=24)
-PR_SUMMARY = """number url state title body isDraft updatedAt repository { name owner { login } }
+PR_SUMMARY = """number url state title body isDraft updatedAt author { login } repository { name owner { login } }
       reviewRequests(first: 3) { nodes { requestedReviewer { ... on User { login } } } }"""
 XREF_PAGE = """pageInfo { hasPreviousPage startCursor } nodes { ... on CrossReferencedEvent {
     source { ... on PullRequest { %s } } } }"""
@@ -623,14 +630,14 @@ def cmd_thread(repo, number, issue=None):
            "state": issue["state"], "url": issue["url"], "body": issue["body"]}
     on_issue = issue_comments(repo, number)
     everything = list(on_issue)
-    prs = [{k: v for k, v in p.items() if k != "updated"} for p in issue["prs"]]
+    prs = [redact_title({k: v for k, v in p.items() if k != "updated"}) for p in issue["prs"]]
     for p in prs:
         activity = pr_activity(p["repo"], p["number"])
         everything += activity
         p["activity"] = [redact(c) for c in activity]
     facts = summarize(everything)
     if out["author"] not in TRUSTED:
-        out["body"] = None
+        out = dict(redact_title(out), body=None)
     return {"issue": out, "comments": [redact(c) for c in on_issue], "prs": prs, "facts": facts}
 
 
