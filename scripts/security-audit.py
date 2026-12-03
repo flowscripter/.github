@@ -20,8 +20,7 @@
           - for Nick: prepare and scan each due repo (or the named ones) in
             an interactive Claude Code session, one at a time.
   next    - print "<repo> <effort> <scan dir>" for the next repo to scan, if
-            the open monthly scan issue has a /approve or /go from vectronic
-            and fewer than DAILY_CAP scans were run today.
+            the open monthly scan issue has a /approve or /go from vectronic.
   auto [REPO] [--interval MINUTES] [--budget USD] [--permission-mode MODE]
           - for Nick, in a tmux session: scan the repo `next` names in a
             headless Claude Code session, checking every MINUTES (default 30)
@@ -29,9 +28,11 @@
             REPO, scan only that repo and exit when its report is written.
             Spends at most USD per UTC day; a scan that ends without a report
             waits for the next day and is continued (claude --continue) on its
-            own commit. Writes STATE so the sweep can see it is up.
+            own commit. Writes STATE so the sweep can see it is up and
+            whether it is idle.
   status  - for the sweep: one line, "record <repo>...", "runner-down <why>",
-            "scanning <repo>" or "none: <why>".
+            "scanning <repo>" or "none: <why>". Holds back "record" while the
+            runner is busy, so a day's scans are recorded together.
   record  - ledger-add every local scan of a due repo that the ledger lacks.
   review-comment REPO...
           - print the comment that asks Nick to review the newest scans of
@@ -54,7 +55,6 @@ MACHINE_ACCOUNT = "vectronic-claude"
 LEDGER = os.path.join(os.path.dirname(__file__), "..", "security", "scan-ledger.json")
 SCAN_ROOT = os.path.expanduser("~/projects/flowscripter/worktrees")
 DEFAULT_EFFORT = "medium"
-DAILY_CAP = 3
 REPORTS = os.path.expanduser("~/.local/state/flowscripter/security-reports")
 STATE = os.path.expanduser("~/.local/state/flowscripter/security-auto.json")
 SCAN_PROMPT = "Scan the whole repo at {effort}. I accept the time and token cost. Do not propose patches."
@@ -342,10 +342,6 @@ def next_scan():
         return "none: no open monthly scan issue"
     if not approved(n):
         return f"none: .github#{n} has no /approve or /go from vectronic"
-    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    ran = sum(1 for r in scanned_repos() for s in local_scans(r) if s[0].startswith(today))
-    if ran >= DAILY_CAP:
-        return f"none: {ran} scans already run today (cap {DAILY_CAP})"
     to_scan, _ = due()
     if not to_scan:
         return f"none: every due repo is scanned; record them and close .github#{n}"
@@ -358,11 +354,11 @@ def cmd_next():
     print(nxt if isinstance(nxt, str) else f"{nxt[0]} {nxt[1]} {scan_dir(nxt[0])}")
 
 
-def write_state(scanning=None, day=None, spent=0.0):
+def write_state(scanning=None, day=None, spent=0.0, idle=False):
     os.makedirs(os.path.dirname(STATE), exist_ok=True)
     with open(STATE, "w") as f:
         json.dump({"pid": os.getpid(), "updated": datetime.now(timezone.utc).isoformat(), "scanning": scanning,
-                   "day": day, "spent": spent}, f)
+                   "day": day, "spent": spent, "idle": idle}, f)
 
 
 def read_spent(day):
@@ -375,7 +371,8 @@ def read_spent(day):
     return state.get("spent", 0.0) if state.get("day") == day else 0.0
 
 
-def wait_for_tomorrow():
+def wait_for_tomorrow(day, spent):
+    write_state(None, day, spent, idle=True)
     now = datetime.now(timezone.utc)
     secs = 86400 - (now.hour * 3600 + now.minute * 60 + now.second) + 60
     print(f"{now.strftime('%Y-%m-%d %H:%M')} waiting until tomorrow (UTC) to continue", flush=True)
@@ -454,7 +451,7 @@ def cmd_auto(only, interval, budget, mode):
         stamp = datetime.now().strftime("%Y-%m-%d %H:%M")
         if budget and spent >= budget:
             print(f"{stamp} today's budget is spent (${spent:.2f} of ${budget:.2f})", flush=True)
-            wait_for_tomorrow()
+            wait_for_tomorrow(day, spent)
             continue
         pr = pending_recheck()
         if pr and (not only or pr[0] == only):
@@ -471,7 +468,7 @@ def cmd_auto(only, interval, budget, mode):
             write_state(None, day, spent)
             if not os.path.exists(out):
                 print(f"{repo}: no recheck written (${spent:.2f} spent today); it runs again tomorrow", flush=True)
-                wait_for_tomorrow()
+                wait_for_tomorrow(day, spent)
             continue
         if only:
             if len(reports(only)) > start:
@@ -484,6 +481,7 @@ def cmd_auto(only, interval, budget, mode):
             print(f"{stamp} {nxt}", flush=True)
             if nxt.startswith("none: every due repo is scanned"):
                 return
+            write_state(None, day, spent, idle=True)
             time.sleep(interval * 60)
             continue
         repo, effort = nxt
@@ -513,17 +511,18 @@ def cmd_auto(only, interval, budget, mode):
             shutil.rmtree(partial)
             continue
         print(f"{repo}: no scan report yet (${spent:.2f} spent today); it continues tomorrow", flush=True)
-        wait_for_tomorrow()
+        wait_for_tomorrow(day, spent)
 
 
 def cmd_status():
     _, local = due()
-    if local:
+    state = runner()
+    busy = state is not None and not state.get("idle")
+    if local and not busy:
         print("record " + " ".join(r for r, _, _ in local))
         return
-    state = runner()
-    if state and state.get("scanning"):
-        print(f"scanning {state['scanning']}")
+    if busy and (state.get("scanning") or local):
+        print(f"scanning {state.get('scanning') or 'the next repo'}")
         return
     nxt = next_scan()
     if isinstance(nxt, str):
@@ -590,8 +589,8 @@ def cmd_rescan():
         "Each repo is scanned with the `claude-security` plugin on a clean clone of its default branch "
         "(`python3 scripts/security-audit.py prepare <repo>`), at the effort shown. Either or both of:\n\n"
         "- **Runner:** comment `/approve` on this issue and keep `python3 scripts/security-audit.py auto` running "
-        f"in a tmux session on your machine. It scans the next due repo in a headless session, at most {DAILY_CAP} "
-        "a day, so the month's scans spread over a few days. `/park` stops it. The sweep comments here if the "
+        "in a tmux session on your machine. It scans every due repo in headless sessions, one after another, "
+        "within its daily `--budget`. `/park` stops it. The sweep comments here if the "
         "runner is not running while a repo is due.\n"
         "- **Yourself:** run `python3 scripts/security-audit.py run` in the `.github` checkout. It scans each due "
         "repo in its own Claude Code session (dynamic workflows must be on in `/config`) and asks before the next "
