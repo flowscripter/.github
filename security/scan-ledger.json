@@ -48,28 +48,28 @@
     },
     "dynamic-plugin-framework": {
       "branch": "main",
-      "commit": "3715671685affd289233fb7c6b3a27baff787cfd",
-      "dirty": true,
+      "commit": "55b8778be46ed59a472cfd4e8c9cf66521cbc209",
+      "dirty": false,
       "effort": "high",
-      "scanned": "2026-10-15",
+      "scanned": "2026-12-03",
       "scannedEffort": "high",
       "status": "scanned"
     },
     "example-cli": {
       "branch": "main",
-      "commit": "20eb83b6f28018f669c1a1f067bea5e5920ed2e3",
-      "dirty": true,
+      "commit": "599d08fec556b822268664d80d14262cef7e5909",
+      "dirty": false,
       "effort": "medium",
-      "scanned": "2026-10-15",
+      "scanned": "2026-12-03",
       "scannedEffort": "medium",
       "status": "scanned"
     },
     "example-cli-plugin": {
       "branch": "main",
-      "commit": "a25850c5182898fce16716bcc327a411224ab972",
-      "dirty": true,
+      "commit": "3b55581a2f751dba60268c70175a35b9546dbfea",
+      "dirty": false,
       "effort": "medium",
-      "scanned": "2026-10-15",
+      "scanned": "2026-12-03",
       "scannedEffort": "medium",
       "status": "scanned"
     },
