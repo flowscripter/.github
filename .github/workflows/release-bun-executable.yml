@@ -244,6 +244,7 @@ jobs:
     if: needs.release.outputs.tag != ''
     permissions:
       contents: write
+      id-token: write
     steps:
       - name: Checkout source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -259,13 +260,40 @@ jobs:
           bun ci
           bun build index.ts --compile ${{ inputs.minify && '--minify-whitespace --minify-syntax' || '' }} ${{ inputs.sourcemap && '--sourcemap' || '' }} ${{ inputs.bytecode && '--bytecode --format=esm' || '' }} --outfile ${{ inputs.executable-name }}
         shell: bash
-      # - name: Sign Windows
-      #   uses: skymatic/code-sign-action@cfcc1c15b32938bab6dea25192045b6d2989e4d0 # v1
-      #   with:
-      #     certificate: '${{ secrets.WINDOWS_CODESIGN_CERTIFICATE_P12_BASE64 }}'
-      #     password: '${{ secrets.WINDOWS_CODESIGN_CERTIFICATE_PASSWORD }}'
-      #     certificatesha1: '${{ secrets.WINDOWS_CODESIGN_CERTIFICATE_SHA1 }}'
-      #     folder: target/release
+      - name: Azure login
+        if: vars.AZURE_CLIENT_ID != '' && vars.AZURE_SIGNING_ACCOUNT != ''
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Sign Windows
+        if: vars.AZURE_CLIENT_ID != '' && vars.AZURE_SIGNING_ACCOUNT != ''
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2
+        with:
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_CERTIFICATE_PROFILE }}
+          files: ${{ github.workspace }}\${{ inputs.executable-name }}.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          description: ${{ inputs.executable-name }}
+          description-url: ${{ github.server_url }}/${{ github.repository }}
+          exclude-environment-credential: true
+          exclude-workload-identity-credential: true
+          exclude-managed-identity-credential: true
+          exclude-shared-token-cache-credential: true
+          exclude-visual-studio-credential: true
+          exclude-visual-studio-code-credential: true
+          exclude-azure-cli-credential: false
+          exclude-azure-powershell-credential: true
+          exclude-azure-developer-cli-credential: true
+          exclude-interactive-browser-credential: true
+      - name: Skip signing
+        if: vars.AZURE_CLIENT_ID == '' || vars.AZURE_SIGNING_ACCOUNT == ''
+        run: echo "::notice::Windows x64 executable is unsigned because the AZURE_CLIENT_ID and AZURE_SIGNING_ACCOUNT variables are not set (see docs/windows-code-signing.md in flowscripter/.github)"
+        shell: bash
       - name: Zip Windows
         run: |
           7z a ${{ inputs.executable-name }}_Windows_x64.zip ${{ inputs.executable-name }}.exe
@@ -278,13 +306,15 @@ jobs:
           files: |
             ${{ inputs.executable-name }}_Windows_x64.zip
             ${{ inputs.executable-name }}_Windows_x64.sha256
-  release-windows-arm64:
+  # azure/artifact-signing-action does not run on Windows ARM runners, so the
+  # arm64 executable is compiled on windows-11-arm and signed on windows-latest.
+  build-windows-arm64:
     runs-on: windows-11-arm
     needs:
       - release
     if: needs.release.outputs.tag != ''
     permissions:
-      contents: write
+      contents: read
     steps:
       - name: Checkout source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -300,13 +330,61 @@ jobs:
           bun ci
           bun build index.ts --compile ${{ inputs.minify && '--minify-whitespace --minify-syntax' || '' }} ${{ inputs.sourcemap && '--sourcemap' || '' }} ${{ inputs.bytecode && '--bytecode --format=esm' || '' }} --outfile ${{ inputs.executable-name }}
         shell: bash
-      # - name: Sign Windows
-      #   uses: skymatic/code-sign-action@cfcc1c15b32938bab6dea25192045b6d2989e4d0 # v1
-      #   with:
-      #     certificate: '${{ secrets.WINDOWS_CODESIGN_CERTIFICATE_P12_BASE64 }}'
-      #     password: '${{ secrets.WINDOWS_CODESIGN_CERTIFICATE_PASSWORD }}'
-      #     certificatesha1: '${{ secrets.WINDOWS_CODESIGN_CERTIFICATE_SHA1 }}'
-      #     folder: target/release
+      - name: Upload Windows arm64 executable
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: windows-arm64-executable
+          path: ${{ inputs.executable-name }}.exe
+          if-no-files-found: error
+          retention-days: 1
+  release-windows-arm64:
+    runs-on: windows-latest
+    needs:
+      - release
+      - build-windows-arm64
+    if: needs.release.outputs.tag != ''
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - name: Download Windows arm64 executable
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: windows-arm64-executable
+      - name: Azure login
+        if: vars.AZURE_CLIENT_ID != '' && vars.AZURE_SIGNING_ACCOUNT != ''
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Sign Windows
+        if: vars.AZURE_CLIENT_ID != '' && vars.AZURE_SIGNING_ACCOUNT != ''
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2
+        with:
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_CERTIFICATE_PROFILE }}
+          files: ${{ github.workspace }}\${{ inputs.executable-name }}.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          description: ${{ inputs.executable-name }}
+          description-url: ${{ github.server_url }}/${{ github.repository }}
+          exclude-environment-credential: true
+          exclude-workload-identity-credential: true
+          exclude-managed-identity-credential: true
+          exclude-shared-token-cache-credential: true
+          exclude-visual-studio-credential: true
+          exclude-visual-studio-code-credential: true
+          exclude-azure-cli-credential: false
+          exclude-azure-powershell-credential: true
+          exclude-azure-developer-cli-credential: true
+          exclude-interactive-browser-credential: true
+      - name: Skip signing
+        if: vars.AZURE_CLIENT_ID == '' || vars.AZURE_SIGNING_ACCOUNT == ''
+        run: echo "::notice::Windows arm64 executable is unsigned because the AZURE_CLIENT_ID and AZURE_SIGNING_ACCOUNT variables are not set (see docs/windows-code-signing.md in flowscripter/.github)"
+        shell: bash
       - name: Zip Windows
         run: |
           7z a ${{ inputs.executable-name }}_Windows_arm64.zip ${{ inputs.executable-name }}.exe
