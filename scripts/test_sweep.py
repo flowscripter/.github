@@ -197,6 +197,10 @@ class Transition(unittest.TestCase):
         m = sweep.transition({"status": "Review"}, issue(), self.facts(bot), [self.merged_pr()])
         self.assertEqual((m["to"], m["report"]), ("In Progress", "verify"))
 
+    def test_review_with_all_prs_merged_and_newer_question_stays(self):
+        bot = c("vectronic-claude", "2026-11-04T00:00:00Z", "Option 1, 2 or 3?\n**For Nick:** answer the question above")
+        self.assertIsNone(sweep.transition({"status": "Review"}, issue(), self.facts(bot), [self.merged_pr()]))
+
     def test_in_progress_with_all_prs_merged_reports_verify(self):
         bot = c("vectronic-claude", "2026-11-04T00:00:00Z", "merged, waiting on release")
         m = sweep.transition({"status": "In Progress"}, issue(), self.facts(bot), [self.merged_pr()])
