@@ -237,7 +237,8 @@ def transition(card, issue, facts, prs=()):
     if status in ("Review", "In Progress") and prs and not any(p["state"] == "OPEN" for p in prs) \
             and not facts["nick_last_word"] and not rescan:
         newest = max(prs, key=lambda p: p.get("updated") or "")
-        if newest["state"] == "MERGED":
+        asked_since_merge = status == "Review" and facts["for_nick"] and (facts["last_ours"] or "") > (newest.get("updated") or "")
+        if newest["state"] == "MERGED" and not asked_since_merge:
             return {"to": "In Progress" if status == "Review" else None, "report": "verify",
                     "reason": "every referencing PR is merged (newest %s): check release and cascade, then verify" % newest["url"]}
     if status in ("Review", "Verification") and not facts["for_nick"]:
