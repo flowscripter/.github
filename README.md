@@ -24,7 +24,6 @@ Decisions that apply across the org are recorded as architecture decision record
 - [Project Board](docs/project-board.md)
 - [Security](docs/security.md)
 - [Architecture Decision Records](docs/adr/)
-- [Rollout plan](docs/agentic-sdlc-rollout.md) (temporary, removed once the rollout is done)
 
 ## Coverage
 

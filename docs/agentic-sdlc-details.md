@@ -142,6 +142,8 @@ Every status change, whether made by the sweep or the main session, appends one 
 - spec and plan revision counts
 - how often a Verification self-check failed
 
+Nick reviews `sweep.py metrics` once a month, when the monthly security scan issue comes up.
+
 ## Guard Hook
 
 `scripts/hooks/guard-gh.py` is a Claude Code `PreToolUse` hook for sessions that act as `vectronic-claude`. It blocks PR merges (except enabling auto-merge), PR approvals, pushes to `main`, `master` or `v1`, pushes over SSH, and GitHub writes outside the flowscripter org. Install a copy, register it in `~/.claude/settings.json` with `"onFailure": "block"`, and run its tests:
