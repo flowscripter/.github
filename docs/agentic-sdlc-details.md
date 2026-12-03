@@ -138,11 +138,9 @@ Code PRs that also touch these paths are not docs-only.
 Every status change, whether made by the sweep or the main session, appends one JSON line: `ts`, `issue`, `from`, `to`, `by`, `reason`. A `metrics` subcommand of the sweep CLI then reports:
 
 - time spent in each stage
-- Review -> In Progress round trips per issue (fix cycles)
-- spec and plan revision counts
-- how often a Verification self-check failed
+- Review or Verification -> In Progress round trips per issue (fix cycles)
 
-Nick reviews `sweep.py metrics` once a month, when the monthly security scan issue comes up.
+There is no scheduled review: run it when the loop seems slow or an issue keeps bouncing.
 
 ## Guard Hook
 
