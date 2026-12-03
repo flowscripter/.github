@@ -62,7 +62,8 @@ Bun webapps use Python Behave with Firefox + geckodriver for browser-based funct
 
 ## Code Signing
 
-- **Windows:** `skymatic/code-sign-action@v1` with `WINDOWS_CODESIGN_CERTIFICATE_P12_BASE64`, `WINDOWS_CODESIGN_CERTIFICATE_PASSWORD`, `WINDOWS_CODESIGN_CERTIFICATE_SHA1` secrets.
+- **Windows (executables):** `release-bun-executable.yml` signs with Azure Artifact Signing: `azure/login` over GitHub OIDC (caller grants `id-token: write`), then `azure/artifact-signing-action`. Settings are org variables, not secrets (`AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_SIGNING_ENDPOINT`, `AZURE_SIGNING_ACCOUNT`, `AZURE_SIGNING_CERTIFICATE_PROFILE`); signing is skipped with a notice when `AZURE_CLIENT_ID` or `AZURE_SIGNING_ACCOUNT` is unset. The action doesn't run on ARM runners, so arm64 is compiled on `windows-11-arm` (`build-windows-arm64`) and signed and released on `windows-latest`. Each repo needs an Entra federated credential `repo:flowscripter/<repo>:ref:refs/heads/main`. Setup: `docs/windows-code-signing.md`.
+- **Windows (FFI .dll):** `release-bun-rust-library.yml` signs the `.dll` files in `target/release` the same way (same variables, same skip notice, arm64 split into `build-windows-arm64` and `release-windows-arm64`), before writing the `.shasum` files. Smart App Control checks each loaded binary, so a signed executable does not cover an unsigned FFI library.
 - **macOS:** `indygreg/apple-code-sign-action@v1` with notarization via App Store Connect API. Secrets: `APPLE_CODESIGN_CERTIFICATE_P12_BASE64`, `APPLE_CODESIGN_CERTIFICATE_PASSWORD`, `APPLE_APP_STORE_CONNECT_KEY_PEM`, `APPLE_APP_STORE_CONNECT_API_KEY_ID`, `APPLE_APP_STORE_CONNECT_API_ISSUER_UUID`.
 
 ## Node.js Setup in Release Workflows

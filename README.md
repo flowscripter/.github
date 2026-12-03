@@ -23,6 +23,7 @@ Decisions that apply across the org are recorded as architecture decision record
 - [Repository Settings](docs/repository-settings.md)
 - [Project Board](docs/project-board.md)
 - [Security](docs/security.md)
+- [Windows Code Signing](docs/windows-code-signing.md)
 - [Architecture Decision Records](docs/adr/)
 
 ## Coverage
