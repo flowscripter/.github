@@ -83,5 +83,88 @@ class TrustedUpdate(unittest.TestCase):
         self.assertEqual(tu.lock_package_name(["prettier@3.1.0", ""]), "prettier")
 
 
+TOML = """[package]
+name = "flowscripter_template_bun_rust_library"
+version = "0.0.0"
+
+[dependencies]
+flowscripter_template_rust_library = "1.1.42"
+num-traits = "0.2"
+
+[dev-dependencies]
+wasm-bindgen-test = { version = "0.3.80", default-features = false }
+"""
+
+CARGO_LOCK = """version = 4
+
+[[package]]
+name = "flowscripter_template_bun_rust_library"
+version = "0.0.0"
+dependencies = [
+ "flowscripter_template_rust_library",
+ "num-traits",
+]
+
+[[package]]
+name = "flowscripter_template_rust_library"
+version = "1.1.42"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "76eb"
+
+[[package]]
+name = "num-traits"
+version = "0.2.18"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c938"
+"""
+
+CRATE_BUMP_TOML = TOML.replace('"1.1.42"', '"1.1.45"')
+CRATE_BUMP_LOCK = CARGO_LOCK.replace('"1.1.42"', '"1.1.45"').replace("76eb", "ce98")
+CARGO_FILES = ("Cargo.toml", "Cargo.lock")
+
+
+def cargo(toml=TOML, lock=CARGO_LOCK):
+    return {"Cargo.toml": toml, "Cargo.lock": lock}
+
+
+class TrustedCargoUpdate(unittest.TestCase):
+    def check(self, head, files=CARGO_FILES):
+        return problems(head, files, cargo())
+
+    def test_flowscripter_crate_bump_is_trusted(self):
+        self.assertEqual(self.check(cargo(CRATE_BUMP_TOML, CRATE_BUMP_LOCK)), [])
+
+    def test_lock_only_flowscripter_crate_bump_is_trusted(self):
+        self.assertEqual(self.check(cargo(lock=CRATE_BUMP_LOCK), ("Cargo.lock",)), [])
+
+    def test_third_party_crate_bump_in_lock_is_not_trusted(self):
+        lock = CRATE_BUMP_LOCK.replace('"0.2.18"', '"0.2.19"')
+        self.assertEqual(self.check(cargo(CRATE_BUMP_TOML, lock)), ["Cargo.lock package num-traits changes"])
+
+    def test_third_party_requirement_change_is_not_trusted(self):
+        toml = CRATE_BUMP_TOML.replace('num-traits = "0.2"', 'num-traits = "0.3"')
+        self.assertIn("Cargo.toml [dependencies] changes num-traits", self.check(cargo(toml, CRATE_BUMP_LOCK)))
+
+    def test_new_flowscripter_named_crate_is_not_trusted(self):
+        lock = CRATE_BUMP_LOCK + '\n[[package]]\nname = "flowscripter-squat"\nversion = "0.1.0"\n'
+        self.assertEqual(self.check(cargo(CRATE_BUMP_TOML, lock)), ["Cargo.lock package flowscripter-squat changes"])
+
+    def test_new_flowscripter_named_dependency_is_not_trusted(self):
+        toml = CRATE_BUMP_TOML.replace('num-traits = "0.2"', 'num-traits = "0.2"\nflowscripter-squat = "0.1"')
+        self.assertIn("Cargo.toml [dependencies] changes flowscripter-squat", self.check(cargo(toml, CRATE_BUMP_LOCK)))
+
+    def test_flowscripter_dependency_source_change_is_not_trusted(self):
+        toml = TOML.replace('flowscripter_template_rust_library = "1.1.42"',
+                            'flowscripter_template_rust_library = { version = "1.1.45", git = "https://example.com/x" }')
+        self.assertIn("Cargo.toml [dependencies] changes flowscripter_template_rust_library",
+                      self.check(cargo(toml, CRATE_BUMP_LOCK)))
+
+    def test_other_cargo_toml_table_is_not_trusted(self):
+        toml = CRATE_BUMP_TOML + "\n[build]\nrustflags = [\"-C\", \"x\"]\n"
+        self.assertEqual(self.check(cargo(toml, CRATE_BUMP_LOCK)), ["Cargo.toml [build] changed"])
+
+    def test_unparseable_cargo_lock_is_not_trusted(self):
+        self.assertTrue(any("could not parse" in p for p in self.check(cargo(CRATE_BUMP_TOML, "[[package"))))
+
 if __name__ == "__main__":
     unittest.main()

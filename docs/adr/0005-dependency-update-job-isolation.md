@@ -13,8 +13,10 @@
 - `pull-request` runs no dependency code. It checks out `main` without persisted credentials, copies in the two files, opens or updates the PR with `CREATE_PR_TOKEN`, enables auto-merge and runs `actions/approve-flowscripter-updates`. It alone holds `pull-requests: write` and the PAT.
 - The approval action takes the PR head SHA from `create-pull-request`, checks that commit, confirms it is still the PR head, and approves it with an explicit `commit_id`.
 
+- `check-rust-dependencies.yml` follows the same split. `update` runs `cargo update`, `cargo upgrade`, `cargo audit` and `cargo build` and uploads just `Cargo.toml` and `Cargo.lock`. `trusted_update.py` passes a Cargo update only when every changed crate is named `flowscripter_*` or `flowscripter-*` and is already in the base `Cargo.lock`, because crates.io names are not scoped: anyone can publish a crate with that prefix, but only we can publish new versions of the crates we already use.
+
 ## Consequences
 
-- Only `package.json` and `bun.lock` reach the PR. Anything else the update or build writes is dropped, which the trust check already required for auto-approval.
+- Only `package.json` and `bun.lock` (or `Cargo.toml` and `Cargo.lock`) reach the PR. Anything else the update or build writes is dropped, which the trust check already required for auto-approval.
 - A compromised package can at most change those two files, which `trusted_update.py` checks before approval and Nick reviews otherwise.
 - A push to the branch after the check leaves the PR unapproved, and the `main` ruleset dismisses stale approvals.
