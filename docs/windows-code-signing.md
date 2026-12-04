@@ -44,12 +44,11 @@ NOTE: Smart App Control checks every binary that is loaded, so a signed executab
 | --- | --- |
 | `AZURE_TENANT_ID` | Directory (tenant) ID from step 7 |
 | `AZURE_CLIENT_ID` | Application (client) ID from step 7 |
-| `AZURE_SUBSCRIPTION_ID` | Subscription ID that holds the signing account |
 | `AZURE_SIGNING_ENDPOINT` | Account URI from step 3, for example `https://weu.codesigning.azure.net/` |
 | `AZURE_SIGNING_ACCOUNT` | Signing account name from step 3 |
 | `AZURE_SIGNING_CERTIFICATE_PROFILE` | Certificate profile name from step 6 |
 
-No secrets are needed. Selecting a repo in the variables' repository access opts it in to signing. A selected repo without a federated credential (step 8) fails at the Azure login step instead of releasing unsigned, so add both together.
+No secrets are needed, and no subscription ID: the service principal's only role is the signer role from step 9, which is scoped below the subscription, so `azure/login` runs with `allow-no-subscriptions: true` and the signing action only needs a token for the signing endpoint. An `AZURE_SUBSCRIPTION_ID` variable left over from earlier setup is unused and can be deleted. Selecting a repo in the variables' repository access opts it in to signing. A selected repo without a federated credential (step 8) fails at the Azure login step instead of releasing unsigned, so add both together.
 
 ## Caller Workflows
 
