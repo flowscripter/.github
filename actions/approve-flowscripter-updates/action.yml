@@ -1,5 +1,5 @@
 name: approve-flowscripter-updates
-description: 'Approve a dependency-update PR whose only changes are @flowscripter/* versions in package.json and bun.lock, so auto-merge can merge it once its checks pass. Run it in a job that runs no dependency code.'
+description: 'Approve a dependency-update PR whose only changes are @flowscripter/* versions in package.json and bun.lock, or versions of flowscripter crates already in Cargo.lock in Cargo.toml and Cargo.lock, so auto-merge can merge it once its checks pass. Run it in a job that runs no dependency code.'
 inputs:
   pull-request:
     description: 'Number of the dependency-update PR'
@@ -12,7 +12,7 @@ inputs:
     required: true
 outputs:
   trusted:
-    description: 'true when the commit changes only @flowscripter/* packages'
+    description: 'true when the commit changes only flowscripter packages'
     value: ${{ steps.check.outputs.trusted }}
 runs:
   using: "composite"

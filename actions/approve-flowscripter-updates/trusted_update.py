@@ -1,4 +1,7 @@
-"""Decide whether a dependency-update branch changes only @flowscripter/* packages.
+"""Decide whether a dependency-update branch changes only flowscripter packages.
+
+Bun: @flowscripter/* in package.json and bun.lock. Cargo: crates named flowscripter_* or flowscripter-* that
+Cargo.lock already lists on the base branch, since anyone can publish a crate with that prefix.
 
 Usage: trusted_update.py BASE_REF HEAD_REF (run in the repo checkout, with both refs fetched).
 Exit 0 and print `trusted` when it does, exit 1 and print the reason when it doesn't.
@@ -7,10 +10,13 @@ import json
 import re
 import subprocess
 import sys
+import tomllib
 
 SCOPE = "@flowscripter/"
-ALLOWED_FILES = {"package.json", "bun.lock"}
+CRATE_PREFIXES = ("flowscripter_", "flowscripter-")
+ALLOWED_FILES = {"package.json", "bun.lock", "Cargo.toml", "Cargo.lock"}
 DEP_FIELDS = ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies")
+CARGO_DEP_FIELDS = ("dependencies", "dev-dependencies", "build-dependencies")
 
 
 def parse_jsonc(text):
@@ -64,6 +70,52 @@ def bun_lock_problems(old, new):
     return problems
 
 
+def without_version(spec):
+    """A Cargo.toml dependency spec with its version requirement removed."""
+    return {k: v for k, v in spec.items() if k != "version"} if isinstance(spec, dict) else None
+
+
+def cargo_toml_problems(old, new, known):
+    """known: flowscripter crate names in the base Cargo.lock."""
+    problems = []
+    for key in sorted(set(old) | set(new)):
+        if key not in CARGO_DEP_FIELDS:
+            if old.get(key) != new.get(key):
+                problems.append("Cargo.toml [%s] changed" % key)
+            continue
+        o, n = old.get(key) or {}, new.get(key) or {}
+        for name in sorted(set(o) | set(n)):
+            if o.get(name) == n.get(name):
+                continue
+            if name not in known or name not in o or name not in n or without_version(o[name]) != without_version(n[name]):
+                problems.append("Cargo.toml [%s] changes %s" % (key, name))
+    return problems
+
+
+def lock_crates(lock):
+    """{name: sorted entries} for the [[package]] list of a parsed Cargo.lock."""
+    out = {}
+    for p in lock.get("package") or []:
+        out.setdefault(p.get("name"), []).append(json.dumps(p, sort_keys=True))
+    return {k: sorted(v) for k, v in out.items()}
+
+
+def cargo_lock_problems(old, new):
+    problems = ["Cargo.lock field %s changed" % k for k in sorted(set(old) | set(new))
+                if k != "package" and old.get(k) != new.get(k)]
+    o, n = lock_crates(old), lock_crates(new)
+    for name in sorted(set(o) | set(n), key=str):
+        if o.get(name) == n.get(name):
+            continue
+        if name not in o or name not in n or not str(name).startswith(CRATE_PREFIXES):
+            problems.append("Cargo.lock package %s changes" % name)
+    return problems
+
+
+def known_crates(lock):
+    return {name for name in lock_crates(lock) if str(name).startswith(CRATE_PREFIXES)}
+
+
 def problems_between(files, read):
     """files: changed paths. read(ref_side, path) returns text or None ('base' or 'head')."""
     problems = ["changes %s" % f for f in sorted(files) if f not in ALLOWED_FILES]
@@ -76,6 +128,13 @@ def problems_between(files, read):
         if "bun.lock" in files:
             problems += bun_lock_problems(parse_jsonc(read("base", "bun.lock") or "{}"),
                                           parse_jsonc(read("head", "bun.lock") or "{}"))
+        if "Cargo.toml" in files or "Cargo.lock" in files:
+            base_lock = tomllib.loads(read("base", "Cargo.lock") or "")
+            if "Cargo.toml" in files:
+                problems += cargo_toml_problems(tomllib.loads(read("base", "Cargo.toml") or ""),
+                                                tomllib.loads(read("head", "Cargo.toml") or ""), known_crates(base_lock))
+            if "Cargo.lock" in files:
+                problems += cargo_lock_problems(base_lock, tomllib.loads(read("head", "Cargo.lock") or ""))
     except (ValueError, TypeError) as e:
         problems.append("could not parse the manifests: %s" % e)
     return problems
