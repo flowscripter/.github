@@ -165,10 +165,10 @@
     },
     "io-plugin-s3": {
       "branch": "main",
-      "commit": "e0d5c8136261551b2fe7a0e3eb8abea0754a45d8",
-      "dirty": true,
+      "commit": "418829265005a244f3f63193a07560bcb091ed1d",
+      "dirty": false,
       "effort": "high",
-      "scanned": "2026-10-15",
+      "scanned": "2026-12-04",
       "scannedEffort": "high",
       "status": "scanned"
     },
