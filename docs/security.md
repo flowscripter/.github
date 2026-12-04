@@ -1,6 +1,6 @@
 # Security
 
-- **Org Configuration:** the org security configuration "Flowscripter Standard" is attached to every repo and is the default for new repos. It turns on Dependabot alerts and security updates, secret scanning with push protection, private vulnerability reporting and CodeQL default setup.
+- **Org Configuration:** the org security configuration "Flowscripter Standard" is attached to every repo and is the default for new repos. It turns on Dependabot alerts, secret scanning with push protection, private vulnerability reporting and CodeQL default setup. Dependabot security updates are off: Dependabot can't update `bun.lock` without a per-repo `dependabot.yml`, so its security-update jobs failed on Bun repos, and the `check-bun-dependencies` and `check-rust-dependencies` workflows open the update PRs instead.
 - **Security Policy:** `SECURITY.md` in this repo is the default policy for every repo without its own. It points reporters to private vulnerability reporting.
 
 ## Monthly Checks
