@@ -50,7 +50,7 @@ Each project type has a corresponding check action, test action, and release wor
 ## Release Artifact Targets
 
 - **Bun executable:** Linux x64/arm64 (zip+sha256), Windows x64/arm64 (signed zip+sha256), macOS aarch64 (signed+notarized zip+sha256). Also updates Homebrew tap and Winget package.
-- **Bun + Rust FFI library:** Linux x64/arm64 (.so), Windows x64/arm64 (signed .dll), macOS (.dylib, signed+notarized). The `ffiLibBaseUri` field in `package.json` is updated to point to the release download URL.
+- **Bun + Rust FFI library:** Linux x64/arm64 (.so), Windows x64/arm64 (signed .dll), macOS (.dylib, signed+notarized). The `ffiLibBaseUri` field in `package.json` is updated to point to the release download URL. In `release-bun-rust-library.yml` the typedoc Pages deploy is its own `pages` job after `release`, so a Pages failure doesn't skip the asset jobs, which need `release` to succeed.
 
 ## Executable Functional Tests
 
