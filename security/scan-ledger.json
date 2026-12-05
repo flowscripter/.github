@@ -174,19 +174,19 @@
     },
     "pluggable-io-framework": {
       "branch": "main",
-      "commit": "68cea324591d483f420a6fbd63db05370e93282c",
+      "commit": "6927ede67493c85a1cac515793a24328e76b8e3f",
       "dirty": false,
       "effort": "high",
-      "scanned": "2026-10-15",
+      "scanned": "2026-12-05",
       "scannedEffort": "high",
       "status": "scanned"
     },
     "pluggable-io-framework-api": {
       "branch": "main",
-      "commit": "5b4b79fe102c3cb8e4886aa4533834828959e2bc",
+      "commit": "6e52131cbaba646dfd9035bccb724a67acac48c2",
       "dirty": false,
       "effort": "medium",
-      "scanned": "2026-10-15",
+      "scanned": "2026-12-05",
       "scannedEffort": "medium",
       "status": "scanned"
     },
@@ -202,55 +202,55 @@
     },
     "template-bun-executable": {
       "branch": "main",
-      "commit": "3ba9c104f2019a4b87bf1f037e0e94044e2408c9",
+      "commit": "1840d57a0e1bdb5d51ed07c02580be1cc9b9bf91",
       "dirty": false,
       "effort": "medium",
-      "scanned": "2026-10-15",
+      "scanned": "2026-12-05",
       "scannedEffort": "medium",
       "status": "scanned"
     },
     "template-bun-library": {
       "branch": "main",
-      "commit": "325f3c5f9dc1069f588a603eea552db9306e3ba2",
+      "commit": "a12741efc763ae249f001d9eaad910f34b521e6b",
       "dirty": false,
       "effort": "medium",
-      "scanned": "2026-10-15",
+      "scanned": "2026-12-05",
       "scannedEffort": "medium",
       "status": "scanned"
     },
     "template-bun-rust-library": {
       "branch": "main",
-      "commit": "c6f920ca33578eb305489aa20aadc0c649ff2db1",
+      "commit": "78e826d8acf1a2f75565e99618a26de6dfb4d3bc",
       "dirty": false,
       "effort": "medium",
-      "scanned": "2026-10-15",
+      "scanned": "2026-12-05",
       "scannedEffort": "medium",
       "status": "scanned"
     },
     "template-bun-wasm-rust-library": {
       "branch": "main",
-      "commit": "fdcfd9c6aefb422a1855b04f2a9aa749f809304f",
+      "commit": "3fcec2a1525acd259fd26b4f03723b87f7cc21ef",
       "dirty": false,
       "effort": "medium",
-      "scanned": "2026-10-15",
+      "scanned": "2026-12-05",
       "scannedEffort": "medium",
       "status": "scanned"
     },
     "template-bun-webapp": {
       "branch": "main",
-      "commit": "a64c3bb624f85d5d4be6a0db6f51558c4ba22438",
+      "commit": "2347304c8cd0601e02ddfd3b1fe77c6e75bb5e01",
       "dirty": false,
       "effort": "medium",
-      "scanned": "2026-10-15",
+      "scanned": "2026-12-05",
       "scannedEffort": "medium",
       "status": "scanned"
     },
     "template-rust-library": {
       "branch": "main",
-      "commit": "3fff45a510b15852f885b68b4f1f8af7eb1a6838",
+      "commit": "9487ace51d7e15e244740f748ced151db3dd9a17",
       "dirty": false,
       "effort": "medium",
-      "scanned": "2026-10-15",
+      "scanned": "2026-12-05",
       "scannedEffort": "medium",
       "status": "scanned"
     }
