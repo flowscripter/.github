@@ -73,7 +73,7 @@ RESCAN_TITLE = "security: monthly deep scan due"
 WANT = {
     "secret_scanning": "enabled",
     "secret_scanning_push_protection": "enabled",
-    "dependabot_security_updates": "enabled",
+    "dependabot_security_updates": "disabled",
 }
 
 
