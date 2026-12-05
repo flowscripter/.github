@@ -50,7 +50,7 @@ Each project type has a corresponding check action, test action, and release wor
 ## Release Artifact Targets
 
 - **Bun executable:** Linux x64/arm64 (zip+sha256), Windows x64/arm64 (signed zip+sha256), macOS aarch64 (signed+notarized zip+sha256). Also updates Homebrew tap and Winget package.
-- **Bun + Rust FFI library:** Linux x64/arm64 (.so), Windows x64/arm64 (signed .dll), macOS (.dylib, signed+notarized). The `ffiLibBaseUri` field in `package.json` is updated to point to the release download URL. In `release-bun-rust-library.yml` the typedoc Pages deploy is its own `pages` job after `release`, so a Pages failure doesn't skip the asset jobs, which need `release` to succeed.
+- **Bun + Rust FFI library:** Linux x64/arm64 (.so), Windows x64/arm64 (signed .dll), macOS (.dylib, signed+notarized). The `ffiLibBaseUri` field in `package.json` is updated to point to the release download URL.
 
 ## Executable Functional Tests
 
@@ -65,6 +65,10 @@ Bun webapps use Python Behave with Firefox + geckodriver for browser-based funct
 - **Windows (executables):** `release-bun-executable.yml` signs with Azure Artifact Signing: `azure/login` over GitHub OIDC (caller grants `id-token: write`), then `azure/artifact-signing-action`. The service principal's only role is the signer role on the signing account, so it sees no subscription and `azure/login` runs with `allow-no-subscriptions: true` and no `subscription-id`. Settings are org variables, not secrets (`AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_SIGNING_ENDPOINT`, `AZURE_SIGNING_ACCOUNT`, `AZURE_SIGNING_CERTIFICATE_PROFILE`); signing is skipped with a notice when `AZURE_CLIENT_ID` or `AZURE_SIGNING_ACCOUNT` is unset. The action doesn't run on ARM runners, so arm64 is compiled on `windows-11-arm` (`build-windows-arm64`) and signed and released on `windows-latest`. Each repo needs an Entra federated credential whose subject is the repo's `sub_claim_prefix` (`gh api repos/flowscripter/<repo>/actions/oidc/customization/sub`) plus `:ref:refs/heads/main`: `repo:flowscripter/<repo>` for repos created up to 2026-07, and the immutable `repo:flowscripter@40216570/<repo>@<repo id>` for repos created from 2026-08. Setup: `docs/windows-code-signing.md`.
 - **Windows (FFI .dll):** `release-bun-rust-library.yml` signs the `.dll` files in `target/release` the same way (same variables, same skip notice, arm64 split into `build-windows-arm64` and `release-windows-arm64`), before writing the `.shasum` files. Smart App Control checks each loaded binary, so a signed executable does not cover an unsigned FFI library.
 - **macOS:** `indygreg/apple-code-sign-action@v1` with notarization via App Store Connect API. Secrets: `APPLE_CODESIGN_CERTIFICATE_P12_BASE64`, `APPLE_CODESIGN_CERTIFICATE_PASSWORD`, `APPLE_APP_STORE_CONNECT_KEY_PEM`, `APPLE_APP_STORE_CONNECT_API_KEY_ID`, `APPLE_APP_STORE_CONNECT_API_ISSUER_UUID`.
+
+## GitHub Pages in Release Workflows
+
+In `release-bun-library`, `release-bun-rust-library`, `release-bun-wasm-rust-library` and `release-bun-webapp`, the Pages deploy (typedoc, or the webapp's `dist/`) is its own `pages` job after `release`, checked out at the release tag and holding the `github-pages` environment. A Pages failure doesn't skip the native asset jobs, which need `release` to succeed, and "Re-run failed jobs" re-runs only `pages` with the tag output kept from the first attempt. Re-running `release` itself publishes nothing new, so its tag output is empty.
 
 ## Node.js Setup in Release Workflows
 
