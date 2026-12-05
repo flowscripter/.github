@@ -27,13 +27,18 @@ NOTE: Smart App Control checks every binary that is loaded, so a signed executab
 ## App Registration and OIDC
 
 7. **Create the app registration.** Microsoft Entra ID > App registrations > New registration, name it (for example `flowscripter-github-signing`), single tenant, no redirect URI. From its Overview copy the **Application (client) ID** and **Directory (tenant) ID**. Do not create a client secret.
-8. **Add a federated credential for each executable repo.** On the app registration > Certificates & secrets > Federated credentials > Add credential > scenario **GitHub Actions deploying Azure resources**:
-   - Organization: `flowscripter`
-   - Repository: the repo, for example `example-cli`
-   - Entity type: **Branch**, branch `main`
-   - Name: the repo name
+8. **Add a federated credential for each signed repo.** The subject must match the one in the repo's OIDC token, and flowscripter repos use one of two formats. Check the repo first:
 
-   This gives the subject `repo:flowscripter/<repo>:ref:refs/heads/main` and audience `api://AzureADTokenExchange`. A reusable workflow gets the caller's token, so the subject names the calling repo, not `.github`. Add one for each repo that should be signed. An app registration allows 20.
+   ```
+   gh api repos/flowscripter/<repo>/actions/oidc/customization/sub --jq .sub_claim_prefix
+   ```
+
+   The credential's subject is that prefix followed by `:ref:refs/heads/main`. A reusable workflow gets the caller's token, so the subject names the calling repo, not `.github`.
+
+   - **Name-based prefix** (`repo:flowscripter/<repo>`, repos created up to 2026-07): on the app registration > Certificates & secrets > Federated credentials > Add credential > scenario **GitHub Actions deploying Azure resources**, enter Organization `flowscripter`, Repository the repo (for example `example-cli`), Entity type **Branch**, branch `main`, and Name the repo name. This gives the subject `repo:flowscripter/<repo>:ref:refs/heads/main`.
+   - **ID-based prefix** (`repo:flowscripter@40216570/<repo>@<repo id>`, repos created from 2026-08, where `use_immutable_subject` is `true`): the GitHub scenario builds a name-based subject, which these tokens don't match (Azure login fails with `AADSTS700213: No matching federated identity record found`). Use scenario **Other issuer** instead, with Issuer `https://token.actions.githubusercontent.com`, Subject identifier the prefix plus `:ref:refs/heads/main` (for example `repo:flowscripter@40216570/io-plugin-filesystem-native@1410433076:ref:refs/heads/main`), and Name the repo name.
+
+   The audience is `api://AzureADTokenExchange` in both cases. Add one for each repo that should be signed. An app registration allows 20.
 9. **Grant the signing role.** On the signing account (or just the certificate profile) > Access control (IAM) > Add role assignment > `Artifact Signing Certificate Profile Signer` > User, group, or service principal > select the app registration from step 7.
 
 ## GitHub Variables
