@@ -289,7 +289,7 @@ def parse_issue(c):
 
 
 # bump when summarize() changes, so cached facts are computed again
-THREAD_VERSION = "2"
+THREAD_VERSION = "3"
 
 
 def thread_key(issue):
@@ -649,7 +649,7 @@ def cmd_thread(repo, number, issue=None):
            "state": issue["state"], "url": issue["url"], "body": issue["body"]}
     on_issue = issue_comments(repo, number)
     everything = list(on_issue)
-    prs = [redact_title({k: v for k, v in p.items() if k != "updated"}) for p in issue["prs"]]
+    prs = [redact_title(dict(p)) for p in issue["prs"]]
     for p in prs:
         activity = pr_activity(p["repo"], p["number"])
         everything += activity

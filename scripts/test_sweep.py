@@ -127,6 +127,22 @@ class Redact(unittest.TestCase):
         self.assertNotIn("do evil", json.dumps(t))
         self.assertNotIn("theirs", json.dumps(t))
 
+    def test_thread_keeps_pr_updated_for_transition(self):
+        issue = {"title": "fix: x", "author": "vectronic-claude", "state": "OPEN", "url": "u", "body": "b", "prs": [
+            {"repo": "cli", "number": 1, "state": "MERGED", "title": "fix: x", "author": "vectronic-claude",
+             "url": "u1", "updated": "2026-11-03T00:00:00Z"}]}
+        ask = c("vectronic-claude", "2026-11-01T00:00:00Z", "**For Nick:** approve u1")
+        orig = sweep.issue_comments, sweep.pr_activity
+        sweep.issue_comments = lambda repo, number: [ask]
+        sweep.pr_activity = lambda repo, number: []
+        try:
+            t = sweep.cmd_thread("cli", 3, issue)
+        finally:
+            sweep.issue_comments, sweep.pr_activity = orig
+        self.assertEqual(t["prs"][0]["updated"], "2026-11-03T00:00:00Z")
+        m = sweep.transition({"status": "Review"}, issue, t["facts"], t["prs"])
+        self.assertEqual((m["to"], m["report"]), ("In Progress", "verify"))
+
 
 class Transition(unittest.TestCase):
     def facts(self, *comments):
