@@ -68,7 +68,7 @@ Bun webapps use Python Behave with Firefox + geckodriver for browser-based funct
 
 ## GitHub Pages in Release Workflows
 
-In `release-bun-library`, `release-bun-rust-library`, `release-bun-wasm-rust-library` and `release-bun-webapp`, the Pages deploy (typedoc, or the webapp's `dist/`) is its own `pages` job after `release`, checked out at the release tag and holding the `github-pages` environment. A Pages failure doesn't skip the native asset jobs, which need `release` to succeed, and "Re-run failed jobs" re-runs only `pages` with the tag output kept from the first attempt. Re-running `release` itself publishes nothing new, so its tag output is empty.
+In `release-bun-library`, `release-bun-rust-library`, `release-bun-wasm-rust-library` and `release-bun-webapp`, the Pages deploy (typedoc, or the webapp's `dist/`) is its own `pages` job after `release`, checked out at the release tag and holding the `github-pages` environment. A Pages failure doesn't skip the native asset jobs, which need `release` to succeed, and "Re-run failed jobs" re-runs only `pages` with the tag output kept from the first attempt. Re-running `release` itself publishes nothing new, so its tag output is empty. The Pages artifact is named `github-pages-${{ github.run_attempt }}` (upload `name`, deploy `artifact_name`): `deploy-pages` fails with "Multiple artifacts named github-pages" if each attempt uploads under the same name.
 
 ## Node.js Setup in Release Workflows
 
