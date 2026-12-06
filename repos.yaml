@@ -8,7 +8,7 @@ repos:
   "bun-ffi-loader":
     packages: ["@flowscripter/bun-ffi-loader"]
     depends_on: []
-    dependents: ["io-plugin-filesystem-native", "template-bun-rust-library"]
+    dependents: ["flowscripter-io-cli-hash-native", "io-plugin-filesystem-native", "template-bun-rust-library"]
   "cli":
     packages: ["@flowscripter/cli"]
     depends_on: []
@@ -55,7 +55,7 @@ repos:
     dependents: []
   "flowscripter-io-cli-hash-native":
     packages: ["@flowscripter/flowscripter-io-cli-hash-native", "flowscripter_io_cli_hash_native"]
-    depends_on: []
+    depends_on: ["bun-ffi-loader"]
     dependents: ["flowscripter-io-cli"]
   "homebrew-tap":
     packages: []
