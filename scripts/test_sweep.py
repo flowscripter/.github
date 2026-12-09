@@ -505,6 +505,61 @@ class Snapshot(unittest.TestCase):
         self.assertFalse(sweep.fresh({"at": "2026-11-08T12:00:00Z"}, now))
         self.assertFalse(sweep.fresh(None, now))
 
+    def test_parse_issue_blocking_and_parent_state(self):
+        i = sweep.parse_issue(node())
+        self.assertEqual((i["open_blocking"], i["parent_open"]), (0, False))
+        n = dict(node(), issueDependenciesSummary={"blockedBy": 0, "blocking": 3},
+                 parent={"number": 20, "state": "OPEN", "repository": {"name": "api"}})
+        i = sweep.parse_issue(n)
+        self.assertEqual((i["open_blocking"], i["parent_open"]), (3, True))
+
+
+def waiting(status, parent=None, state="OPEN"):
+    return {"status": status}, {"url": "u", "state": state, "parent": parent, "parent_open": parent is not None}
+
+
+class WaitingOnNick(unittest.TestCase):
+    def order(self, entries, blocking):
+        cards = {k: v[0] for k, v in entries.items()}
+        issues = {k: v[1] for k, v in entries.items()}
+        return [(w["issue"], w["unblocks"]) for w in sweep.waiting_on_nick(cards, issues, blocking)]
+
+    def test_most_unblocked_first(self):
+        entries = {("a", 1): waiting("Review"), ("api", 65): waiting("Review", parent=("io", 18)),
+                   ("b", 2): waiting("Verification")}
+        blocking = {("api", 65): [("example-cli", 156), ("cli", 299)], ("b", 2): [("c", 3)]}
+        self.assertEqual(self.order(entries, blocking), [
+            ("api#65", ["cli#299", "example-cli#156", "io#18"]),
+            ("b#2", ["c#3"]),
+            ("a#1", []),
+        ])
+
+    def test_ties_and_zero_keep_issue_order(self):
+        entries = {("z", 9): waiting("Review", parent=("p", 1)), ("a", 5): waiting("Review"),
+                   ("m", 2): waiting("Verification"), ("b", 1): waiting("Review")}
+        self.assertEqual(self.order(entries, {("a", 5): [("x", 1)]}),
+                         [("a#5", ["x#1"]), ("z#9", ["p#1"]), ("b#1", []), ("m#2", [])])
+
+    def test_only_open_review_and_verification(self):
+        entries = {("a", 1): waiting("In Progress"), ("a", 2): waiting("Backlog"), ("a", 3): waiting("Spec"),
+                   ("a", 4): waiting("Review", state="CLOSED"), ("a", 5): waiting("Review")}
+        self.assertEqual(self.order(entries, {("a", 1): [("x", 1)]}), [("a#5", [])])
+
+    def test_fetch_blocking_keeps_open_org_issues(self):
+        def graphql(q, **_):
+            self.assertIn('name: "api"', q)
+            return {"i0": {"issue": {"blocking": {"nodes": [
+                {"number": 299, "state": "OPEN", "repository": {"name": "cli", "owner": {"login": "flowscripter"}}},
+                {"number": 7, "state": "CLOSED", "repository": {"name": "cli", "owner": {"login": "flowscripter"}}},
+                {"number": 1, "state": "OPEN", "repository": {"name": "x", "owner": {"login": "someone"}}},
+                None]}}}}
+        real, sweep.graphql = sweep.graphql, graphql
+        try:
+            self.assertEqual(sweep.fetch_blocking([("api", 65)]), {("api", 65): [("cli", 299)]})
+            self.assertEqual(sweep.fetch_blocking([]), {})
+        finally:
+            sweep.graphql = real
+
 
 class Badge(unittest.TestCase):
     def test_mapping(self):

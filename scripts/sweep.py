@@ -7,7 +7,8 @@
                                  checks, auto-merge, assignees, Nick's review request and the Refs they carry
   sweep.py thread REPO NUMBER    an issue and every PR referencing it, with comments.
                                  Bodies and titles from untrusted authors are replaced by author, link and length.
-  sweep.py transitions           deterministic board moves (see docs/project-board.md)
+  sweep.py transitions           deterministic board moves (see docs/project-board.md), and the Review and
+                                 Verification cards ordered by the open issues each unblocks
   sweep.py move REPO NUMBER STATUS [--by sweep|main] [--reason TEXT]
                                  add the issue to the board if needed, set its Status, issue status and assignee,
                                  and append the move to transitions.jsonl. Refuses Review or Verification unless
@@ -313,8 +314,10 @@ def parse_issue(c):
             "author": (c.get("author") or {}).get("login"), "badge": (c.get("status") or {}).get("name"),
             "type": (c.get("issueType") or {}).get("name"), "assignees": [a["login"] for a in c["assignees"]["nodes"]],
             "open_blockers": (c.get("issueDependenciesSummary") or {}).get("blockedBy") or 0,
+            "open_blocking": (c.get("issueDependenciesSummary") or {}).get("blocking") or 0,
             "sub_issues": [(c.get("subIssuesSummary") or {}).get(k) or 0 for k in ("total", "completed")],
             "parent": (c["parent"]["repository"]["name"], c["parent"]["number"]) if c.get("parent") else None,
+            "parent_open": (c.get("parent") or {}).get("state") == "OPEN",
             "prs": index_refs(prs).get((repo, c["number"]), [])}
 
 
@@ -326,6 +329,23 @@ def thread_key(issue):
     """Changes whenever the issue or a referencing PR changes: a comment, review, push, edit or state change."""
     return "|".join([THREAD_VERSION, issue["updated"]]
                     + sorted("%s#%s@%s" % (p["repo"], p["number"], p["updated"]) for p in issue["prs"]))
+
+
+def waiting_on_nick(cards, issues, blocking):
+    """Open Review and Verification cards, most unblocked first, ties in (repo, number) order.
+
+    cards, issues: snapshot() maps. blocking: {(repo, n): [(repo, n)]} open issues each card blocks.
+    unblocks lists those, then the card's open parent, whose progress waits on it too.
+    """
+    out = []
+    for k in sorted(cards):
+        i = issues.get(k)
+        if cards[k]["status"] not in ("Review", "Verification") or not i or i["state"] != "OPEN":
+            continue
+        unblocks = sorted(blocking.get(k, ())) + ([i["parent"]] if i.get("parent_open") else [])
+        out.append({"issue": "%s#%s" % k, "url": i["url"], "status": cards[k]["status"],
+                    "unblocks": ["%s#%s" % u for u in unblocks]})
+    return sorted(out, key=lambda w: -len(w["unblocks"]))
 
 
 def stage_metrics(lines):
@@ -411,7 +431,8 @@ XREF_PAGE = """pageInfo { hasPreviousPage startCursor } nodes { ... on CrossRefe
 # cross-references: GitHub records one whenever a PR body mentions the issue, so no repo's PR list is read.
 ISSUE_FIELDS = """id number url state title updatedAt body author { login } repository { name isArchived isFork }
   status { name } issueType { name } assignees(first: 10) { nodes { login } }
-  issueDependenciesSummary { blockedBy } subIssuesSummary { total completed } parent { number repository { name } }
+  issueDependenciesSummary { blockedBy blocking } subIssuesSummary { total completed }
+  parent { number state repository { name } }
   timelineItems(itemTypes: [CROSS_REFERENCED_EVENT], last: 100) { %s }""" % (XREF_PAGE % PR_SUMMARY)
 BOARD_QUERY = """query($cursor: String) { organization(login: "%s") { projectV2(number: %d) {
   items(first: 50, after: $cursor) { pageInfo { hasNextPage endCursor } nodes { id
@@ -530,6 +551,24 @@ def fetch_issues(keys, extra=""):
             c = (data.get("i%d" % n) or {}).get("issue")
             if c:
                 out[key] = dict(parse_issue(complete_xrefs(c)), raw=c)
+    return out
+
+
+BLOCKING = "blocking(first: 50) { nodes { number state repository { name owner { login } } } }"
+
+
+def fetch_blocking(keys):
+    """{(repo, n): [(repo, n)]} of the open org issues each of keys blocks, 20 issues per query."""
+    out = {}
+    for start in range(0, len(keys), 20):
+        chunk = keys[start:start + 20]
+        q = "query { %s }" % " ".join('i%d: repository(owner: "%s", name: "%s") { issue(number: %d) { %s } }'
+                                      % (n, ORG, repo, num, BLOCKING) for n, (repo, num) in enumerate(chunk))
+        data = graphql(q)
+        for n, key in enumerate(chunk):
+            nodes = (((data.get("i%d" % n) or {}).get("issue") or {}).get("blocking") or {}).get("nodes") or []
+            out[key] = [(b["repository"]["name"], b["number"]) for b in nodes
+                        if b and b["state"] == "OPEN" and b["repository"]["owner"]["login"] == ORG]
     return out
 
 
@@ -720,7 +759,7 @@ def verifying_subissues(s):
 def cmd_transitions():
     m, s, cache = meta(), snapshot(), load_cache()
     stats = {"cached": 0, "read": 0}
-    moves, keep = [], set()
+    moves, keep, moved = [], set(), {}
     verifying = verifying_subissues(s)
     for k, issue in sorted(s["issues"].items()):
         card = s["cards"].get(k)
@@ -736,12 +775,17 @@ def cmd_transitions():
         if mv:
             if mv["to"]:
                 mv["option_id"] = m["options"].get(mv["to"])
+                moved[k] = mv
             moves.append(dict(mv, issue="%s#%s" % k, url=issue["url"], **{"from": card["status"] if card else None},
                               item_id=card["item_id"] if card else None,
                               untrusted_authors=t["facts"]["untrusted_authors"]))
     cache["threads"] = {n: e for n, e in cache.get("threads", {}).items() if n in keep}
     save_cache(cache)
+    after = {**s["cards"], **{k: {"status": mv["to"]} for k, mv in moved.items()}}
+    blockers = sorted(k for k, c in after.items() if c["status"] in ("Review", "Verification")
+                      and s["issues"][k]["state"] == "OPEN" and s["issues"][k]["open_blocking"])
     return {"options": m["options"], "status_field_id": m["status_field_id"], "moves": moves, "threads": stats,
+            "waiting_on_nick": waiting_on_nick(after, s["issues"], fetch_blocking(blockers)),
             "security": security_status()}
 
 
