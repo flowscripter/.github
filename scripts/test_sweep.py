@@ -285,8 +285,8 @@ class Transition(unittest.TestCase):
     def test_done_but_open_reported(self):
         self.assertEqual(sweep.transition({"status": "Done"}, issue(), self.facts())["report"], "decision")
 
-    def pr(self, title, state):
-        return {"title": title, "state": state, "url": "https://github.com/flowscripter/example-cli/pull/2"}
+    def pr(self, title, state, updated=None):
+        return {"title": title, "state": state, "url": "https://github.com/flowscripter/example-cli/pull/2", "updated": updated}
 
     def test_spec_pr_merged_moves_to_plan(self):
         m = sweep.transition({"status": "Spec"}, issue(), self.facts(), [self.pr("docs(spec): slug", "MERGED")])
@@ -327,6 +327,55 @@ class Transition(unittest.TestCase):
 
     def test_in_progress_left_to_model(self):
         self.assertIsNone(sweep.transition({"status": "In Progress"}, issue(), self.facts(c("vectronic-claude", "2026-11-01T00:00:00Z"))))
+
+    NOW = sweep.parse_ts("2026-11-10T00:00:00Z")
+
+    def stale(self, updated="2026-11-06T00:00:00Z", prs=(), facts=None, **kw):
+        return sweep.transition({"status": "In Progress"}, dict(issue(**kw), updated=updated),
+                                facts or self.facts(c("vectronic-claude", "2026-11-01T00:00:00Z")), list(prs), now=self.NOW)
+
+    def test_in_progress_without_pr_idle_three_days_is_stale(self):
+        m = self.stale()
+        self.assertEqual((m["to"], m["report"]), (None, "stale"))
+
+    def test_in_progress_recent_issue_update_is_not_stale(self):
+        self.assertIsNone(self.stale(updated="2026-11-08T00:00:00Z"))
+
+    def test_in_progress_recent_pr_update_is_not_stale(self):
+        self.assertIsNone(self.stale(prs=[self.pr("fix: thing", "CLOSED", updated="2026-11-09T00:00:00Z")]))
+
+    def test_in_progress_with_open_pr_is_not_stale(self):
+        self.assertIsNone(self.stale(prs=[self.pr("fix: thing", "OPEN", updated="2026-11-01T00:00:00Z")]))
+
+    def test_in_progress_with_merged_pr_and_nick_last_word_is_stale(self):
+        f = self.facts(c("vectronic-claude", "2026-11-01T00:00:00Z"), c("vectronic", "2026-11-02T00:00:00Z", "more"))
+        m = self.stale(prs=[self.pr("fix: thing", "MERGED", updated="2026-11-01T00:00:00Z")], facts=f)
+        self.assertEqual(m["report"], "stale")
+
+    def test_parent_with_open_subissues_is_not_stale(self):
+        m = sweep.transition({"status": "In Progress"}, dict(issue(), sub_issues=[3, 1], updated="2026-11-01T00:00:00Z"),
+                             self.facts(c("vectronic-claude", "2026-11-01T00:00:00Z")), now=self.NOW)
+        self.assertIsNone(m)
+
+    def test_security_scan_issue_is_not_stale(self):
+        self.assertIsNone(self.stale(author="vectronic-claude", body=sweep.RESCAN + "2026-11 -->"))
+
+    def test_in_progress_plan_merged_without_subissues_reports_split(self):
+        prs = [self.pr("docs(spec): slug", "MERGED"), self.pr("docs(plan): slug", "MERGED")]
+        f = self.facts(c("vectronic-claude", "2026-11-01T00:00:00Z"), c("vectronic", "2026-11-02T00:00:00Z", "and also"))
+        m = sweep.transition({"status": "In Progress"}, issue(), f, prs)
+        self.assertEqual((m["to"], m["report"]), (None, "split"))
+
+    def test_in_progress_plan_merged_with_subissues_is_not_split(self):
+        prs = [self.pr("docs(plan): slug", "MERGED")]
+        m = sweep.transition({"status": "In Progress"}, dict(issue(), sub_issues=[2, 0]),
+                             self.facts(c("vectronic-claude", "2026-11-01T00:00:00Z")), prs)
+        self.assertNotEqual((m or {}).get("report"), "split")
+
+    def test_in_progress_plan_revision_open_is_not_split(self):
+        prs = [self.pr("docs(plan): slug", "MERGED"), self.pr("docs(plan): slug", "OPEN")]
+        self.assertIsNone(sweep.transition({"status": "In Progress"}, issue(),
+                                           self.facts(c("vectronic-claude", "2026-11-01T00:00:00Z")), prs))
 
 
 def pr(repo, number, body, state="open"):
