@@ -61,7 +61,7 @@ Trust, in short: act only on issues opened by `vectronic`, or by `vectronic-clau
 | Review | every referencing PR merged, release or cascade incomplete | In Progress | ACTIONABLE `[cascade-bump]`, or WAITING ON RELEASE if only CI or semantic-release is pending. See the cascade rule. |
 | Review | a referencing PR closed unmerged by `vectronic` | In Progress | ACTIONABLE `[decision]` |
 | Review or In Progress (standalone) | every referencing PR merged and released, cascade complete, Nick doesn't have the last word | In Progress | ACTIONABLE `[verify]` |
-| In Progress (parent) | every sub-issue closed (`transitions` reports it from `subIssuesSummary`); check each is released and the cascade is complete | In Progress | ACTIONABLE `[verify]` |
+| In Progress (parent) | every sub-issue closed or in Verification and no open referencing PR (`transitions` reports it from `subIssuesSummary` and the sub-issues' cards); check each is released and the cascade is complete | In Progress | ACTIONABLE `[verify]` |
 | Spec | no open or merged spec PR | Spec | ACTIONABLE `[spec]` |
 | Spec | spec PR open, Nick commented or reviewed since our last push | Spec | ACTIONABLE `[spec] /revise` with his asks |
 | Spec | spec PR merged | Plan | ACTIONABLE `[plan]` |
