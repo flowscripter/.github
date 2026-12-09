@@ -83,7 +83,7 @@ A `vectronic` comment with no command keeps today's rule ("Nick has the last wor
 
 ## Report tags
 
-`[pickup]`, `[spec]`, `[plan]`, `[split]`, `[fix]`, `[reply]`, `[cascade-bump]`, `[verify]`, `[decision]`, `[ci-fix]`, `[for-nick]`, `[security-record]`.
+`[pickup]`, `[spec]`, `[plan]`, `[split]`, `[fix]`, `[reply]`, `[cascade-bump]`, `[verify]`, `[decision]`, `[ci-fix]`, `[for-nick]`, `[security-record]`, `[stale]`.
 
 | Tag | Main session runs |
 |---|---|
@@ -94,4 +94,5 @@ A `vectronic` comment with no command keeps today's rule ("Nick has the last wor
 | `verify` | `flowscripter-verify` |
 | `reply`, `decision` | itself (or an interview, for a decision) |
 | `for-nick` | itself: one comment ending with the `**For Nick:**` line |
+| `stale` | itself: read the thread, then dispatch the step that was missed (`pickup`, `split`, `fix`) or ask Nick with a `**For Nick:**` comment and move the card to Review |
 | `security-record` | itself: `security-audit.py record` in a `.github` worktree, one ledger PR per month (branch `chore/security-ledger-YYYY-MM`, pushed again for each scan). Then post the output of `security-audit.py review-comment <repos>` on the monthly scan issue unchanged (it names the repos, commits, ledger PR and the review prompt), and `sweep.py move` of that issue to Review |

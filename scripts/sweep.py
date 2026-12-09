@@ -49,6 +49,7 @@ SUBISSUE = re.compile(r"<!-- flowscripter-subissue:([^ ]+) -->")
 RESCAN = "<!-- flowscripter-security-rescan:"
 BOT_ERA = "2026-10-01T00:00:00Z"
 COMMAND = re.compile(r"(?m)^\s*/(approve|go|park|revise)\b(.*)$")
+STALE_DAYS = 3
 METRICS = os.path.expanduser("~/.local/state/flowscripter/transitions.jsonl")
 GH_TIMEOUT = 120
 REFS = re.compile(r"(?i)\brefs\s+(?:%s/([\w.-]+))?#(\d+)\b" % ORG)
@@ -178,13 +179,14 @@ def docs_prs(prs, kind):
     return [p for p in ours if p["state"] == "MERGED"], [p for p in ours if p["state"] == "OPEN"]
 
 
-def transition(card, issue, facts, prs=()):
+def transition(card, issue, facts, prs=(), now=None):
     """Deterministic move for one issue, or None.
 
     card: {status} or None when the issue is not on the board.
-    issue: {repo, number, author, state, body}.
+    issue: {repo, number, author, state, body, updated}.
     facts: summarize() output.
     prs: index_refs() summaries of the PRs that reference the issue.
+    now: the time the stale check compares against, default the current time.
     Returns {to, report, reason}; to=None means no move, report is a needs-tag or None.
     """
     status = card["status"] if card else None
@@ -231,6 +233,10 @@ def transition(card, issue, facts, prs=()):
     if status == "In Progress" and total and completed == total and not facts["nick_last_word"]:
         return {"to": None, "report": "verify",
                 "reason": "every sub-issue (%d) is closed: check releases and cascade, then verify the parent" % total}
+    if status == "In Progress" and not total:
+        merged, still_open = docs_prs(prs, "plan")
+        if merged and not still_open:
+            return {"to": None, "report": "split", "reason": "plan PR merged with no sub-issues: %s" % merged[-1]["url"]}
     if status == "In Progress" and facts["decided_in_session"] and not rescan \
             and not any(p["state"] == "OPEN" for p in prs):
         return {"to": None, "report": "fix", "reason": "session decision with no open PR"}
@@ -241,6 +247,14 @@ def transition(card, issue, facts, prs=()):
         if newest["state"] == "MERGED" and not asked_since_merge:
             return {"to": "In Progress" if status == "Review" else None, "report": "verify",
                     "reason": "every referencing PR is merged (newest %s): check release and cascade, then verify" % newest["url"]}
+    if status == "In Progress" and issue.get("updated") and not rescan and completed == total \
+            and not any(p["state"] == "OPEN" for p in prs):
+        newest = max([issue["updated"], facts["last_ours"] or "", facts["last_nick"] or ""]
+                     + [p.get("updated") or "" for p in prs])
+        idle = (now or datetime.now(timezone.utc)) - parse_ts(newest)
+        if idle >= timedelta(days=STALE_DAYS):
+            return {"to": None, "report": "stale",
+                    "reason": "no open PR and no activity for %d days (since %s)" % (idle.days, newest)}
     if status in ("Review", "Verification") and not facts["for_nick"]:
         return {"to": None, "report": "for-nick", "reason": "waiting on Nick, but our newest comment has no For Nick line"}
     return None
@@ -685,7 +699,8 @@ def cmd_transitions():
             continue
         keep.add("%s#%s" % k)
         t = cached_thread(issue, cache, stats)
-        mv = transition(card, dict(t["issue"], open_blockers=issue["open_blockers"], sub_issues=issue["sub_issues"]),
+        mv = transition(card, dict(t["issue"], open_blockers=issue["open_blockers"], sub_issues=issue["sub_issues"],
+                                   updated=issue["updated"]),
                         t["facts"], t["prs"])
         if mv:
             if mv["to"]:

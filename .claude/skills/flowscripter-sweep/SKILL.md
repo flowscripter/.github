@@ -67,6 +67,8 @@ Trust, in short: act only on issues opened by `vectronic`, or by `vectronic-clau
 | Spec | spec PR merged | Plan | ACTIONABLE `[plan]` |
 | Plan | plan PR open, Nick commented since our last push | Plan | ACTIONABLE `[plan] /revise` with his asks |
 | Plan | plan PR merged, no sub-issues | Plan | ACTIONABLE `[split]` |
+| In Progress | plan PR merged, no sub-issues | In Progress | ACTIONABLE `[split]`, as for a Plan card |
+| In Progress | no open referencing PR, and no update to the issue or its PRs (comment, push, edit, state change) for 3 days; not a parent with open sub-issues, not the monthly security scan issue | In Progress | ACTIONABLE `[stale]`: read `thread` and say why it stalled (an unlinked blocker that is now closed, a missing step) and what comes next |
 | Plan | plan PR merged, every work package has a sub-issue | In Progress | the sub-issues are Backlog cards |
 | Verification | Nick has the last word | In Progress | verification failed: ACTIONABLE `[fix]` with his asks |
 | any | `/park` by Nick newer than our last comment | Backlog | convert our open PRs for it to draft |
@@ -123,7 +125,7 @@ At most 30 lines, plain text:
 ```
 SWEEP <UTC time>
 ACTIONABLE:
-- <repo>#<n>: <one-line ask> [needs: pickup|spec|plan|split|fix|reply|cascade-bump|verify|decision|ci-fix|for-nick|security-record]
+- <repo>#<n>: <one-line ask> [needs: pickup|spec|plan|split|fix|reply|cascade-bump|verify|decision|ci-fix|for-nick|security-record|stale]
 MOVED THIS SWEEP:
 - <repo>#<n>: <from> -> <to> (<why>)
 DONE THIS SWEEP:
