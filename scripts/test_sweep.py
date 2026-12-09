@@ -195,6 +195,34 @@ class Transition(unittest.TestCase):
         self.assertIsNone(sweep.transition({"status": "In Progress"}, dict(issue(), sub_issues=[30, 29]),
                                            self.facts(c("vectronic-claude", "2026-11-01T00:00:00Z"))))
 
+    def test_parent_with_merged_prs_and_open_subissue_not_verify(self):
+        prs = [self.pr("docs(spec): slug", "MERGED"), self.pr("docs(plan): slug", "MERGED")]
+        for status in ("In Progress", "Review"):
+            m = sweep.transition({"status": status}, dict(issue(), sub_issues=[20, 0], sub_issues_verifying=19),
+                                 self.facts(c("vectronic-claude", "2026-11-01T00:00:00Z")), prs)
+            self.assertNotEqual((m or {}).get("report"), "verify", status)
+
+    def test_parent_with_subissues_closed_or_verifying_and_merged_prs_reports_verify(self):
+        prs = [self.pr("docs(spec): slug", "MERGED"), self.pr("docs(plan): slug", "MERGED")]
+        m = sweep.transition({"status": "In Progress"}, dict(issue(), sub_issues=[3, 1], sub_issues_verifying=2),
+                             self.facts(c("vectronic-claude", "2026-11-01T00:00:00Z")), prs)
+        self.assertEqual((m["to"], m["report"]), (None, "verify"))
+
+    def test_parent_with_subissues_done_but_open_pr_not_verify(self):
+        prs = [self.pr("docs(plan): slug", "MERGED"), self.pr("docs(plan): slug", "OPEN")]
+        self.assertIsNone(sweep.transition({"status": "In Progress"}, dict(issue(), sub_issues=[2, 2]),
+                                           self.facts(c("vectronic-claude", "2026-11-01T00:00:00Z")), prs))
+
+    def test_verifying_subissues_counts_open_verification_cards_per_parent(self):
+        s = {"cards": {("r", 2): {"status": "Verification"}, ("r", 3): {"status": "In Progress"},
+                       ("r", 4): {"status": "Verification"}},
+             "issues": {("r", 1): {"state": "OPEN", "parent": None},
+                        ("r", 2): {"state": "OPEN", "parent": ("r", 1)},
+                        ("r", 3): {"state": "OPEN", "parent": ("r", 1)},
+                        ("r", 4): {"state": "CLOSED", "parent": ("r", 1)},
+                        ("r", 5): {"state": "OPEN", "parent": ("r", 1)}}}
+        self.assertEqual(dict(sweep.verifying_subissues(s)), {("r", 1): 1})
+
     def test_go_unparks(self):
         m = sweep.transition({"status": "Backlog"}, issue(), self.facts(c("vectronic-claude", "2026-11-01T00:00:00Z"),
                                                                          c("vectronic", "2026-11-02T00:00:00Z", "/go")))
@@ -368,9 +396,8 @@ class Transition(unittest.TestCase):
 
     def test_in_progress_plan_merged_with_subissues_is_not_split(self):
         prs = [self.pr("docs(plan): slug", "MERGED")]
-        m = sweep.transition({"status": "In Progress"}, dict(issue(), sub_issues=[2, 0]),
-                             self.facts(c("vectronic-claude", "2026-11-01T00:00:00Z")), prs)
-        self.assertNotEqual((m or {}).get("report"), "split")
+        self.assertIsNone(sweep.transition({"status": "In Progress"}, dict(issue(), sub_issues=[2, 0]),
+                                           self.facts(c("vectronic-claude", "2026-11-01T00:00:00Z")), prs))
 
     def test_in_progress_plan_revision_open_is_not_split(self):
         prs = [self.pr("docs(plan): slug", "MERGED"), self.pr("docs(plan): slug", "OPEN")]
@@ -456,6 +483,11 @@ class Snapshot(unittest.TestCase):
     def test_parse_issue_keeps_pr_author(self):
         i = sweep.parse_issue(node(xrefs=[xref("cli", 10, "Refs #3", author="mallory")]))
         self.assertEqual(i["prs"][0]["author"], "mallory")
+
+    def test_parse_issue_parent(self):
+        self.assertIsNone(sweep.parse_issue(node())["parent"])
+        n = dict(node(), parent={"number": 20, "repository": {"name": "api"}})
+        self.assertEqual(sweep.parse_issue(n)["parent"], ("api", 20))
 
     def test_thread_key_changes_with_issue_or_pr(self):
         base = sweep.thread_key(sweep.parse_issue(node(xrefs=[xref("cli", 10, "Refs #3")])))

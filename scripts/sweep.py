@@ -183,7 +183,7 @@ def transition(card, issue, facts, prs=(), now=None):
     """Deterministic move for one issue, or None.
 
     card: {status} or None when the issue is not on the board.
-    issue: {repo, number, author, state, body, updated}.
+    issue: {repo, number, author, state, body, updated, sub_issues: [total, closed], sub_issues_verifying}.
     facts: summarize() output.
     prs: index_refs() summaries of the PRs that reference the issue.
     now: the time the stale check compares against, default the current time.
@@ -230,9 +230,11 @@ def transition(card, issue, facts, prs=(), now=None):
                 "reason": "Nick has the last word" + (" (/%s)" % cmd if cmd else "")}
     rescan = issue["author"] == BOT and RESCAN in (issue.get("body") or "")
     total, completed = issue.get("sub_issues") or (0, 0)
-    if status == "In Progress" and total and completed == total and not facts["nick_last_word"]:
+    subs_pending = total - completed - (issue.get("sub_issues_verifying") or 0)
+    if status == "In Progress" and total and not subs_pending and not facts["nick_last_word"] \
+            and not any(p["state"] == "OPEN" for p in prs):
         return {"to": None, "report": "verify",
-                "reason": "every sub-issue (%d) is closed: check releases and cascade, then verify the parent" % total}
+                "reason": "every sub-issue (%d) is closed or in Verification: check releases and cascade, then verify the parent" % total}
     if status == "In Progress" and not total:
         merged, still_open = docs_prs(prs, "plan")
         if merged and not still_open:
@@ -241,7 +243,7 @@ def transition(card, issue, facts, prs=(), now=None):
             and not any(p["state"] == "OPEN" for p in prs):
         return {"to": None, "report": "fix", "reason": "session decision with no open PR"}
     if status in ("Review", "In Progress") and prs and not any(p["state"] == "OPEN" for p in prs) \
-            and not facts["nick_last_word"] and not rescan:
+            and not subs_pending and not facts["nick_last_word"] and not rescan:
         newest = max(prs, key=lambda p: p.get("updated") or "")
         asked_since_merge = status == "Review" and facts["for_nick"] and (facts["last_ours"] or "") > (newest.get("updated") or "")
         if newest["state"] == "MERGED" and not asked_since_merge:
@@ -299,6 +301,7 @@ def parse_issue(c):
             "type": (c.get("issueType") or {}).get("name"), "assignees": [a["login"] for a in c["assignees"]["nodes"]],
             "open_blockers": (c.get("issueDependenciesSummary") or {}).get("blockedBy") or 0,
             "sub_issues": [(c.get("subIssuesSummary") or {}).get(k) or 0 for k in ("total", "completed")],
+            "parent": (c["parent"]["repository"]["name"], c["parent"]["number"]) if c.get("parent") else None,
             "prs": index_refs(prs).get((repo, c["number"]), [])}
 
 
@@ -395,7 +398,7 @@ XREF_PAGE = """pageInfo { hasPreviousPage startCursor } nodes { ... on CrossRefe
 # cross-references: GitHub records one whenever a PR body mentions the issue, so no repo's PR list is read.
 ISSUE_FIELDS = """id number url state title updatedAt body author { login } repository { name isArchived isFork }
   status { name } issueType { name } assignees(first: 10) { nodes { login } }
-  issueDependenciesSummary { blockedBy } subIssuesSummary { total completed }
+  issueDependenciesSummary { blockedBy } subIssuesSummary { total completed } parent { number repository { name } }
   timelineItems(itemTypes: [CROSS_REFERENCED_EVENT], last: 100) { %s }""" % (XREF_PAGE % PR_SUMMARY)
 BOARD_QUERY = """query($cursor: String) { organization(login: "%s") { projectV2(number: %d) {
   items(first: 50, after: $cursor) { pageInfo { hasNextPage endCursor } nodes { id
@@ -687,10 +690,20 @@ def cached_thread(issue, cache, stats):
     return t
 
 
+def verifying_subissues(s):
+    """{(repo, n): count of its open sub-issues whose card is in Verification} from a snapshot()."""
+    out = defaultdict(int)
+    for k, i in s["issues"].items():
+        if i.get("parent") and i["state"] == "OPEN" and (s["cards"].get(k) or {}).get("status") == "Verification":
+            out[i["parent"]] += 1
+    return out
+
+
 def cmd_transitions():
     m, s, cache = meta(), snapshot(), load_cache()
     stats = {"cached": 0, "read": 0}
     moves, keep = [], set()
+    verifying = verifying_subissues(s)
     for k, issue in sorted(s["issues"].items()):
         card = s["cards"].get(k)
         if card and card["status"] == "Done":
@@ -700,7 +713,7 @@ def cmd_transitions():
         keep.add("%s#%s" % k)
         t = cached_thread(issue, cache, stats)
         mv = transition(card, dict(t["issue"], open_blockers=issue["open_blockers"], sub_issues=issue["sub_issues"],
-                                   updated=issue["updated"]),
+                                   sub_issues_verifying=verifying.get(k, 0), updated=issue["updated"]),
                         t["facts"], t["prs"])
         if mv:
             if mv["to"]:
