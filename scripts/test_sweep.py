@@ -577,5 +577,66 @@ class Metrics(unittest.TestCase):
         self.assertEqual(m["fix_round_trips"]["a#1"], 1)
 
 
+class MoveForNick(unittest.TestCase):
+    ask = c("vectronic-claude", "2026-11-02T00:00:00Z", "PR is green.\n\n**For Nick:** approve u1\n" + M)
+    plain = c("vectronic-claude", "2026-11-03T00:00:00Z", "Released v1.2.3.\n" + M)
+
+    def test_newest_ours_with_for_nick_passes(self):
+        self.assertIsNone(sweep.for_nick_missing("vectronic", [self.ask, c("vectronic", "2026-11-04T00:00:00Z", "ok")]))
+
+    def test_newest_ours_without_for_nick_fails(self):
+        why = sweep.for_nick_missing("vectronic", [self.ask, self.plain])
+        self.assertIn("has no **For Nick:** line", why)
+
+    def test_no_comment_of_ours_fails(self):
+        self.assertIn("not commented", sweep.for_nick_missing("vectronic", [c("vectronic", "2026-11-01T00:00:00Z")]))
+
+    def test_bot_proposal_without_comment_passes(self):
+        self.assertIsNone(sweep.for_nick_missing("vectronic-claude", []))
+
+    def _move(self, to, comments):
+        """Runs cmd_move with gh stubbed; returns the calls made, stopping at the first GitHub write."""
+        calls = []
+
+        class Wrote(Exception):
+            pass
+
+        def write(*a):
+            calls.append(("gh",) + a)
+            raise Wrote()
+        saved = {n: getattr(sweep, n) for n in ("meta", "fetch_issues", "issue_comments", "gh")}
+        sweep.meta = lambda: {"options": {"Review": "o1", "In Progress": "o2", "Verification": "o3"},
+                              "status_field_id": "f", "statuses": {}}
+        sweep.fetch_issues = lambda keys, extra=None: {keys[0]: {"author": "vectronic", "state": "OPEN", "id": "I",
+                                                                  "raw": {"projectItems": {"nodes": []}}}}
+        sweep.issue_comments = lambda repo, number: calls.append(("comments", repo, number)) or comments
+        sweep.gh = write
+        try:
+            sweep.cmd_move("example-cli", "1", to)
+        except Wrote:
+            pass
+        finally:
+            for n, f in saved.items():
+                setattr(sweep, n, f)
+        return calls
+
+    def test_move_to_review_without_for_nick_exits_before_any_write(self):
+        for to in ("review", "Verification"):
+            calls = []
+            with self.assertRaises(SystemExit) as e:
+                calls = self._move(to, [self.ask, self.plain])
+            self.assertIn("not moving example-cli#1 to %s" % to.capitalize(), str(e.exception.code))
+            self.assertIn("**For Nick:**", str(e.exception.code))
+            self.assertFalse([x for x in calls if x[0] == "gh"])
+
+    def test_move_to_review_with_for_nick_goes_ahead(self):
+        calls = self._move("Review", [self.plain, self.ask | {"at": "2026-11-05T00:00:00Z"}])
+        self.assertEqual([x[0] for x in calls], ["comments", "gh"])
+
+    def test_move_to_in_progress_skips_the_check(self):
+        calls = self._move("In Progress", [])
+        self.assertEqual([x[0] for x in calls], ["gh"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

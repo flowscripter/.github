@@ -104,6 +104,7 @@ Skip this if `~/.local/state/flowscripter/repos-graph-checked` holds today's UTC
 ## For Nick and Idle Scans
 
 - `[for-nick]`: unless another row applies to the card first, post a short comment saying what Nick has to do now, ending with the `**For Nick:**` line from `rules.md`. Report it under DONE THIS SWEEP.
+- `sweep.py move` to Review or Verification fails until our newest comment on the issue has the `**For Nick:**` line, and the guard hook blocks posts that break the posting rules in `rules.md`. When either refuses, fix the comment or post and retry; don't work around it.
 - `transitions` returns `security`, the output of `security-audit.py status`. Copy it to the report's `SECURITY:` line on every sweep. When it starts with `record`, report ACTIONABLE `.github: record security scans of <repos> [needs: security-record]`. When it starts with `runner-down`, report ACTIONABLE `.github#<monthly scan issue>: security runner is not running [needs: for-nick]`, unless our newest comment on that issue already says so. When it starts with `none: every due repo is scanned` and the monthly scan issue is In Progress, report ACTIONABLE `.github#<monthly scan issue>: every due repo is scanned and reviewed [needs: for-nick]`. Never scan in the sweep or the main session.
 
 ## What You May Write
