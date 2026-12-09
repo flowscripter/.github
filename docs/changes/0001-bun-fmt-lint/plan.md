@@ -10,7 +10,7 @@ No work package starts until Bun 1.4.6 is a stable release (spec criterion 4). O
 
 Nick approved the recommended answers to both open questions in his review of #80 ("I approve the recommended approach for the 2 open questions"). This plan builds on them. Please confirm the details below on this PR:
 
-1. **Pre-commit hook:** one global `pre-commit` hook replaces the global `~/.config/git/hooks/pre-push` (global `core.hooksPath` is `~/.config/git/hooks`, so it applies to every repo). The versioned copy lives in `.github` at `scripts/git-hooks/pre-commit`, and Nick installs it. No per-repo hook tooling. Details in WP2.
+1. **Pre-commit hook:** the global `pre-commit` hook gets the format and lint steps (global `core.hooksPath` is `~/.config/git/hooks`, so it applies to every repo). The versioned hooks live in `.github` under `scripts/git-hooks/` (added by #181: `pre-commit`, `commit-msg` and a `pre-push` that runs typecheck, tests and typedoc), and Nick installs them. WP2 extends that `pre-commit` and keeps that `pre-push`. No per-repo hook tooling. Details in WP2.
 2. **Guard-hook enforcement:** `scripts/hooks/guard-gh.py` (installed as `~/.claude/hooks/guard-gh.py`) blocks a `git commit` by Claude in a bun repo when `bun fmt --check` or the lint command fails. Details in WP2.
 
 The plan also makes design decisions the spec left open. They are listed in [Decisions Made Here](#decisions-made-here) for the same confirmation.
@@ -58,13 +58,13 @@ Package ids: `WP1` and `WP2` in `.github`, then `lint-<repo>` (10 repos) and `fm
 
 - **Repo:** `flowscripter/.github`
 - **Changes:**
-  - `scripts/git-hooks/pre-commit` (new, executable): exits 0 unless the repo top level has `bun.lock`. Fails with a message naming 1.4.6 if `bun --version` is older. Runs `bun fmt --staged`, then `bun lint --max-warnings=0` on the staged files under `index.ts`, `src/` and `tests/` (from `git diff --cached --name-only --diff-filter=ACMR`), and exits non-zero if lint fails. No mention of oxfmt or oxlint. Before it's marked ready, confirm on Bun 1.4.6 that `bun fmt --staged` hands off correctly in a repo that still lists oxfmt. If it doesn't, stop and ask Nick rather than adding a fallback.
+  - `scripts/git-hooks/hooks.py` (the `pre-commit` hook from #181, extended): a new step that is skipped unless the repo top level has `bun.lock`. Fails with a message naming 1.4.6 if `bun --version` is older. Runs `bun fmt --staged`, then `bun lint --max-warnings=0` on the staged files under `index.ts`, `src/` and `tests/` (from `git diff --cached --name-only --diff-filter=ACMR`), and exits non-zero if lint fails. No mention of oxfmt or oxlint. Before it's marked ready, confirm on Bun 1.4.6 that `bun fmt --staged` hands off correctly in a repo that still lists oxfmt. If it doesn't, stop and ask Nick rather than adding a fallback.
   - `scripts/hooks/guard-gh.py`: `check_git` also handles `commit`. It resolves the repo top level from the effective cwd (honouring `-C`), and if that has `bun.lock` it runs `bun fmt --check` and `bun lint --max-warnings=0 index.ts src/ tests/` there, each with a timeout. It raises `Blocked` naming the failing command (or the timeout, or a Bun older than 1.4.6, or `bun` not found). `--no-verify` and `-n` don't skip it. Repos without `bun.lock` (`.github`, `homebrew-tap`, `template-rust-library`, `docs`) are untouched. The check reads the working tree, which is what Claude formats before staging.
   - `.claude/skills/flowscripter-sweep/rules.md` (Pull Requests and Commits) and `.claude/skills/flowscripter-implement/SKILL.md` (steps): in a bun repo, run `bun fmt`, then `bun lint --max-warnings=0 index.ts src/ tests/`, before every commit, not only before a push, and commit only when both are clean. This holds whether or not a git hook is installed, and whether or not the commit skips hooks.
   - `.claude/CLAUDE.md`: Key Tooling Conventions get `Lint: bun lint --max-warnings=0 index.ts src/ tests/ (warnings fail)`, `Format check: bun fmt --check`, `Format fix: bun fmt`, and the minimum Bun version 1.4.6. The same commit rule as `rules.md`. The hooks line mentions `scripts/git-hooks/pre-commit`.
-  - `README.md`: the Guard Hook section says it also blocks commits in bun repos that aren't formatted or linted. A new Git Hook section says what `scripts/git-hooks/pre-commit` does and how to install it.
+  - `README.md`: the Guard Hook section says it also blocks commits in bun repos that aren't formatted or linted. The Git Hooks section (from #181) adds the format and lint steps to its `pre-commit` list.
   - `docs/adr/NNNN-bun-fmt-and-lint.md` (next free number): Bun's built-in `bun fmt` and `bun lint` with default style and rules, 0 warnings, Bun 1.4.6 minimum, enforced in CI, the global pre-commit hook and the guard hook.
-- **After merge (Nick, in this order):** upgrade local Bun to 1.4.6 or newer; copy `scripts/git-hooks/pre-commit` to `~/.config/git/hooks/pre-commit` and delete `~/.config/git/hooks/pre-push`; copy `scripts/hooks/guard-gh.py` to `~/.claude/hooks/guard-gh.py`. The agent then checks the installed files match the repo copies and tries a commit of an unformatted file and of a lint warning in a scratch worktree of `template-bun-library` (both must be blocked, by the guard and by the git hook).
+- **After merge (Nick, in this order):** upgrade local Bun to 1.4.6 or newer; check `~/.config/git/hooks/pre-commit` is the #181 symlink to `scripts/git-hooks/pre-commit` (it then runs the new steps from `main` with no copy); copy `scripts/hooks/guard-gh.py` to `~/.claude/hooks/guard-gh.py`. The agent then checks the installed files match the repo copies and tries a commit of an unformatted file and of a lint warning in a scratch worktree of `template-bun-library` (both must be blocked, by the guard and by the git hook).
 - **Covers:** AC 1 (`.github` docs and the hook), AC 11, AC 13, AC 14, AC 15.
 - **Commit type:** `feat` (changelog only).
 - **Tests:** `scripts/hooks/test_guard_gh.py`: a temp git repo with `bun.lock` and a stub `bun` on `PATH` that fails `fmt --check`, fails `lint`, passes both, or reports `1.4.5`; assert a block naming the command for each failure, a pass when both pass, a block for the old version, a block with `--no-verify`, `git -C <repo> commit` resolving the right repo, and no check in a repo without `bun.lock`. No network and no real Bun, so it runs in `test-scripts` as it is.
@@ -110,7 +110,7 @@ One `style:` PR per repo.
 - **Commit type:** `style` (no release).
 - **Covers:** AC 1, AC 7 (CI green on `main` with 0/0), AC 8, AC 9, AC 10, AC 12, AC 16.
 - **Tests:** none added; the PR's own `check` job now runs Bun's native format and lint checks.
-- **Blocked by:** WP1, WP2 (the new git hook must replace the pre-push hook before a switched branch is pushed), and the repo's `lint-` package where there is one.
+- **Blocked by:** WP1, WP2 (the new pre-commit steps must be installed before a switched branch is committed, and the old oxfmt pre-push hook must be gone, which #181's install replaces), and the repo's `lint-` package where there is one.
 - **`fmt-template-bun-library` also:** after merge, repeat WP1's three throwaway PRs in `template-bun-library`, now on Bun's native checks, and confirm each fails `check` (AC 2, AC 6).
 
 Order: templates first, so new repos start switched and the AC 2 check can run early, then libraries upstream first, then executables and apps, ending with `example-cli`. Only the `Blocked by` links are required; the rest of the order is a recommendation.
@@ -182,12 +182,12 @@ None expected. Every package is `ci`, `feat` in `.github` (no package), `test`, 
 
 The exception: if a `lint-` package in `dynamic-plugin-framework` or `dynamic-cli-framework` exposes a real failure, its `fix:` PR releases. Then the bump PRs run as usual: `dynamic-plugin-framework` through `dynamic-cli-framework-api`, `dynamic-cli-framework`, `plugin-api`, `runtime`, `pluggable-io-framework` and the `io-plugin-*` repos to `flowscripter-io-cli`, `io-gateway-http` and `example-cli`; `dynamic-cli-framework` to `example-cli`, `example-cli-plugin` and `flowscripter-io-cli`. The released end product is then `example-cli`.
 
-Nick's manual steps, in order: push WP1's branch and approve; upgrade local Bun; approve WP2, then install the git hook (deleting the pre-push hook) and the guard hook; approve the `lint-` and `fmt-` PRs, including each remaining disable comment.
+Nick's manual steps, in order: push WP1's branch and approve; upgrade local Bun; approve WP2, then check the #181 git hooks are installed and install the guard hook; approve the `lint-` and `fmt-` PRs, including each remaining disable comment.
 
 ## Distillation
 
 - WP1: nothing durable (WP2 documents the result).
-- WP2: `.github` `.claude/CLAUDE.md` (Key Tooling Conventions, commit rule, hooks), `README.md` (Guard Hook, Git Hook), `.claude/skills/flowscripter-sweep/rules.md`, `.claude/skills/flowscripter-implement/SKILL.md`, the new ADR in `docs/adr/`.
+- WP2: `.github` `.claude/CLAUDE.md` (Key Tooling Conventions, commit rule, hooks), `README.md` (Guard Hook, Git Hooks), `.claude/skills/flowscripter-sweep/rules.md`, `.claude/skills/flowscripter-implement/SKILL.md`, the new ADR in `docs/adr/`.
 - `lint-*`: nothing durable.
 - `fmt-*`: each repo's `README.md` or `README/development.md`, and its `.claude/CLAUDE.md` where it names the old tools (table above).
 

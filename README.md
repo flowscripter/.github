@@ -43,12 +43,40 @@ jobs:
 
 Each release writes the version, coverage, license and (for Pages types) docs badges to the repo's orphan `badges` branch, served from `https://raw.githubusercontent.com/flowscripter/<repo>/badges/<name>.svg`. The badge block every README copies is in [Repository Layout](docs/repository-layout.md#badge-block). The design is in [ADR 0004](docs/adr/0004-in-house-coverage.md).
 
+## Git Hooks
+
+[scripts/git-hooks/](scripts/git-hooks/) holds the git hooks that check the loop rules at commit and push time, before CI or review would catch them. They run only in repos whose `origin` is a flowscripter repo and do nothing elsewhere. Each failure names the rule it checks.
+
+`pre-commit` checks the staged changes:
+
+1. No added line looks like a secret (private keys, cloud, GitHub, npm and API tokens). The repos are public.
+2. No `CLAUDE-SECURITY-*` report folder, `.env` file (`.env.example` is allowed), `*.p12` or `*.pem` file is staged, even with `git add -f`.
+3. In a repo with `bun.lock`, a `package.json` dependency change is staged with `bun.lock`.
+4. Staged `.github/workflows/*.yml` files pass `actionlint` (a warning if it isn't installed). When the committer is `vectronic-claude`, it warns that the machine token can't push workflow changes.
+5. New files under `design/` are `design/changes/NNNN-slug/spec.md` or `plan.md`, or `design/adr/NNNN-slug.md`, and no two changes or ADRs share a number.
+6. When `README.md`, `package.json` or `Cargo.toml` is staged: `##` and lower headings are Title Case (code spans excepted), and in a repo with a manifest the blockquote equals its `description` and the [badge block](docs/repository-layout.md#badge-block) is present.
+
+`commit-msg` checks that the header is a conventional commit with the types `lint-pr-message` accepts (`fixup!`, merge and revert messages pass) and that there is no AI attribution.
+
+`pre-push` runs, in a repo with `bun.lock`, `bunx tsc --noEmit`, then `bun test` (when there is a `tests/` folder) and `bunx typedoc --emit none index.ts` (when there is an `index.ts`), and stops the push on the first failure. Deleting a branch runs nothing.
+
+`pre-commit`, `commit-msg` and `pre-push` are symlinks to `hooks.py`, which picks the hook from the name it runs as. Install them as symlinks in the global hooks folder, so they follow this checkout's `main`:
+
+```bash
+git config --global core.hooksPath ~/.config/git/hooks
+for h in pre-commit commit-msg pre-push; do
+  ln -sf ~/projects/flowscripter/.github/scripts/git-hooks/$h ~/.config/git/hooks/$h
+done
+```
+
+This replaces any earlier global `pre-push` hook. Format and lint checks are not part of these hooks yet. The tests are in `scripts/git-hooks/test_hooks.py` and run in the `test-scripts` check.
+
 ## Repository Structure
 
 * [.claude/](.claude/): agent context for this repo (`CLAUDE.md`) and the loop skills (`skills/`), which the workspace `.claude/skills` links to.
 * [.github/](.github/): the shared reusable workflows that every repo calls at `@v1`, this repo's own workflows, the org issue forms, `CODEOWNERS` and the Dependabot config.
 * [actions/](actions/): composite actions used by the shared workflows, one per check and test step for each project type, plus coverage reporting and badge publishing.
 * [docs/](docs/): the org docs linked above, the org ADRs (`adr/`) and the specs and plans for cross-cutting changes (`changes/`).
-* [scripts/](scripts/): repo settings audit and apply, the sweep CLI, the repo graph generator, the security scan tooling, their tests, and the agent hooks (`hooks/`).
+* [scripts/](scripts/): repo settings audit and apply, the sweep CLI, the repo graph generator, the security scan tooling, their tests, the agent hooks (`hooks/`) and the git hooks (`git-hooks/`).
 * [security/](security/): `scan-ledger.json`, the record of each repo's last deep security scan.
 * [repos.yaml](repos.yaml): lists every repo, the packages it publishes, its dependencies on other flowscripter repos, and the release order.
