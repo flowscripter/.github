@@ -10,7 +10,8 @@
   sweep.py transitions           deterministic board moves (see docs/project-board.md)
   sweep.py move REPO NUMBER STATUS [--by sweep|main] [--reason TEXT]
                                  add the issue to the board if needed, set its Status, issue status and assignee,
-                                 and append the move to transitions.jsonl
+                                 and append the move to transitions.jsonl. Refuses Review or Verification unless
+                                 our newest comment on the issue has a **For Nick:** line
   sweep.py reconcile [--apply]   badges, types and assignees below, from one board read
   sweep.py badges [--apply]      open issues whose issue status doesn't match their card; --apply fixes them
   sweep.py types [--apply]       open issues on the board with no issue type that a form heading or marker
@@ -163,6 +164,18 @@ def summarize(comments):
         "nick_review": nick_review(comments),
         "untrusted_authors": sorted({c["author"] for c in comments if c["author"] not in TRUSTED}),
     }
+
+
+def for_nick_missing(issue_author, comments):
+    """Why the card can't be left with Nick yet, or None. Our newest comment on the issue must carry the For Nick
+    line. A bot proposal we haven't commented on is itself the ask."""
+    ours = [c for c in comments if is_ours(c)]
+    if not ours:
+        return None if issue_author == BOT else "we have not commented on the issue"
+    newest = max(ours, key=lambda c: c["at"])
+    if FOR_NICK not in (newest.get("body") or ""):
+        return "our newest comment (%s) has no %s line" % (newest.get("url") or newest["at"], FOR_NICK)
+    return None
 
 
 def subissue_parent(issue):
@@ -584,6 +597,11 @@ def cmd_move(repo, number, to, by="sweep", reason=""):
         sys.exit("no Status option %r; options: %s" % (to, ", ".join(m["options"])))
     issue = fetch_issues([(repo, int(number))], PROJECT_ITEMS).get((repo, int(number))) or \
         sys.exit("no issue %s#%s" % (repo, number))
+    if to in ("Review", "Verification") and issue["state"] == "OPEN":
+        why = for_nick_missing(issue["author"], issue_comments(repo, number))
+        if why:
+            sys.exit("not moving %s#%s to %s: %s. Post a comment ending with the %s line from rules.md first."
+                     % (repo, number, to, why, FOR_NICK))
     item = next((n for n in issue["raw"]["projectItems"]["nodes"] if n["project"]["number"] == PROJECT), None)
     if item is None:
         q = "mutation($p: ID!, $c: ID!) { addProjectV2ItemById(input: {projectId: $p, contentId: $c}) { item { id } } }"

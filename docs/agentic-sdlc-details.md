@@ -119,6 +119,9 @@ Per-repo specs, plans and ADRs live in `design/`, because `docs/` is the gitigno
 - pushes to remotes outside `github.com/flowscripter/`
 - GitHub writes aimed at other owners, including `gh pr create` without `-R` in the winget fork, which would target `microsoft/winget-pkgs`
 - GraphQL mutations not on an allowlist
+- posts that break the posting rules: a PR body with `Fixes`, `Closes` or `Resolves` and an issue reference, a body or comment that doesn't end with the agent marker, AI attribution lines, and a PR title that isn't a conventional commit
+
+`sweep.py move` likewise refuses to move a card to Review or Verification until the bot's newest comment on the issue has a `**For Nick:**` line.
 
 It fails closed. Nick's `!` commands bypass it. It can't see commands hidden in scripts or subprocesses.
 
@@ -144,7 +147,7 @@ There is no scheduled review: run it when the loop seems slow or an issue keeps 
 
 ## Guard Hook
 
-`scripts/hooks/guard-gh.py` is a Claude Code `PreToolUse` hook for sessions that act as `vectronic-claude`. It blocks PR merges (except enabling auto-merge), PR approvals, pushes to `main`, `master` or `v1`, pushes over SSH, and GitHub writes outside the flowscripter org. Install a copy, register it in `~/.claude/settings.json` with `"onFailure": "block"`, and run its tests:
+`scripts/hooks/guard-gh.py` is a Claude Code `PreToolUse` hook for sessions that act as `vectronic-claude`. It blocks PR merges (except enabling auto-merge), PR approvals, pushes to `main`, `master` or `v1`, pushes over SSH, GitHub writes outside the flowscripter org, and posts that break the posting rules in `rules.md`. Install a copy, register it in `~/.claude/settings.json` with `"onFailure": "block"`, and run its tests:
 
 ```bash
 cp scripts/hooks/guard-gh.py ~/.claude/hooks/guard-gh.py

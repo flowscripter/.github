@@ -9,6 +9,9 @@ Blocks (exit 2, reason on stderr, which Claude sees):
      GraphQL addPullRequestReview (not on the mutation allowlist)
   4. GitHub writes (gh write subcommands, non-GET `gh api`, `git push`) whose
      target owner is not flowscripter, or cannot be worked out
+  5. posts that break the posting rules in .claude/skills/flowscripter-sweep/rules.md:
+     `gh pr create|edit|comment`, `gh issue create|comment|edit` and the matching `gh api`
+     writes to issues, issue comments, pulls and PR review comments. See check_post().
 
 Reads are never blocked. Nick's own `! <cmd>` lines don't go through hooks.
 """
@@ -54,8 +57,24 @@ GRAPHQL_MUTATION_ALLOW = {
 }
 
 
+MARKER = "<!-- flowscripter-agent:v1 -->"
+# Same types as lint-pr-message (amannn/action-semantic-pull-request defaults).
+CONVENTIONAL = re.compile(r"^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([^()]+\))?!?: \S")
+CLOSING = re.compile(r"(?i)\b(close[sd]?|fix(e[sd])?|resolve[sd]?):?\s+"
+                     r"([\w.-]+/[\w.-]+#\d+|#\d+|https://github\.com/[\w.-]+/[\w.-]+/issues/\d+)")
+# Attribution lines, not prose that mentions them, so the rules themselves can be quoted mid-sentence.
+ATTRIBUTION = re.compile(r"(?im)^[^\w\n]*(co-authored-by:.*\b(claude|anthropic)\b|generated (with|by) \[?claude"
+                         r"|claude-session:|https://claude\.ai/code/session_)|noreply@anthropic\.com")
+POST_FLAGS = {"title": ("-t", "--title"), "body": ("-b", "--body"), "body_file": ("-F", "--body-file")}
+
+
 class Blocked(Exception):
     pass
+
+
+# Heredoc bodies of the command being checked: (head line, body). A body file or stdin written by a heredoc
+# in the same command doesn't exist yet when the hook runs, so the guard reads the heredoc instead.
+HEREDOCS = []
 
 
 def run_git(cwd, *args):
@@ -220,6 +239,127 @@ def check_gh_api(args, cwd):
     m = re.match(r"^(repos|orgs)/([^/{}]+)/", path + "/")
     if not m or m.group(2).lower() != OWNER:
         raise Blocked(f"gh api write to '{path}': target owner is not {OWNER}")
+    check_api_post(path, method, args, cwd)
+
+
+def heredoc_for(path):
+    """Body of a heredoc in this command that writes `path` (`> path`, `tee path`), or that feeds stdin for `-`."""
+    for head, body in HEREDOCS:
+        if path == "-":
+            if re.search(r"\bgh\b", head):
+                return body
+            continue
+        try:
+            words = shlex.split(head.replace("<<", " <<"), comments=False)
+        except ValueError:
+            continue
+        for i, w in enumerate(words[:-1]):
+            if w in (">", ">>", "tee", "-a") and words[i + 1] == path:
+                return body
+        if any(re.fullmatch(r">>?" + re.escape(path), w) for w in words):
+            return body
+    return None
+
+
+def read_source(path, cwd, what):
+    body = heredoc_for(path)
+    if body is not None:
+        return body
+    if path == "-":
+        raise Blocked(f"{what} comes from stdin, which the guard can't read; write it to a file and pass the path")
+    try:
+        with open(os.path.join(cwd, os.path.expanduser(path)), encoding="utf-8") as f:
+            return f.read()
+    except (OSError, UnicodeDecodeError):
+        raise Blocked(f"can't read {what} '{path}' to check the posting rules; write the file in an earlier "
+                      "command, or with a heredoc in this one (cat > file <<'EOF'), and pass its literal path") from None
+
+
+def check_post(kind, title, body, creating):
+    """kind: 'pr', 'issue' or 'comment'. title/body: text, or None when not being set."""
+    if creating and body is None:
+        raise Blocked(f"posting a {kind} without a body: pass --body-file, because every post must end with {MARKER}")
+    if kind == "pr" and creating and title is None:
+        raise Blocked("gh pr create without --title: the PR title must be a conventional commit")
+    if kind == "pr" and title is not None and not CONVENTIONAL.match(title):
+        raise Blocked(f"PR title '{title}' is not a conventional commit (type(scope): subject); "
+                      "lint-pr-message checks it and the squash merge uses it as the commit message")
+    for text in (title, body):
+        m = ATTRIBUTION.search(text or "")
+        if m:
+            raise Blocked(f"AI attribution ('{m.group(0).strip()}') is not allowed in commits, PRs or comments")
+    if body is None:
+        return
+    if kind == "pr":
+        m = CLOSING.search(body)
+        if m:
+            raise Blocked(f"PR body uses '{m.group(0)}': reference issues with a non-closing 'Refs #N'; "
+                          "Nick closes issues")
+    if not body.rstrip().endswith(MARKER):
+        raise Blocked(f"every {kind} body and comment must end with {MARKER}")
+
+
+def check_gh_post(group, sub, args, cwd):
+    if group == "pr" and sub == "comment" or group == "issue" and sub == "comment":
+        kind = "comment"
+    elif group == "pr" and sub in ("create", "edit"):
+        kind = "pr"
+    elif group == "issue" and sub in ("create", "edit"):
+        kind = "issue"
+    else:
+        return
+    title = opt(args, *POST_FLAGS["title"]) if sub in ("create", "edit") else None
+    body = opt(args, *POST_FLAGS["body"])
+    body_file = opt(args, *POST_FLAGS["body_file"])
+    if body_file is not None:
+        body = read_source(body_file, cwd, "body file")
+    check_post(kind, title, body, creating=sub in ("create", "comment"))
+
+
+API_POSTS = [
+    (re.compile(r"^repos/[^/]+/[^/]+/pulls$"), "pr", True),
+    (re.compile(r"^repos/[^/]+/[^/]+/pulls/\d+$"), "pr", False),
+    (re.compile(r"^repos/[^/]+/[^/]+/issues$"), "issue", True),
+    (re.compile(r"^repos/[^/]+/[^/]+/issues/\d+$"), "issue", False),
+    (re.compile(r"^repos/[^/]+/[^/]+/(issues|pulls)/(\d+/comments(/\d+/replies)?|comments/\d+)$"), "comment", True),
+]
+
+
+def api_fields(args, cwd):
+    """Fields set by -f/-F/--field/--raw-field/--input, with -F key=@file and --input read."""
+    fields = {}
+    for i, a in enumerate(args):
+        m = re.match(r"^(-f|-F|--field|--raw-field|--input)(?:=(.*))?$", a)
+        if not m:
+            continue
+        val = m.group(2) if m.group(2) is not None else (args[i + 1] if i + 1 < len(args) else "")
+        if m.group(1) == "--input":
+            try:
+                data = json.loads(read_source(val, cwd, "--input file"))
+            except ValueError:
+                raise Blocked(f"--input '{val}' is not JSON the guard can check") from None
+            fields.update({k: v for k, v in data.items() if isinstance(v, str)} if isinstance(data, dict) else {})
+            continue
+        key, _, v = val.partition("=")
+        if m.group(1) in ("-F", "--field") and v.startswith("@"):
+            v = read_source(v[1:], cwd, f"field file for {key}")
+        fields[key] = v
+    return fields
+
+
+def check_api_post(path, method, args, cwd):
+    for pattern, kind, body_required in API_POSTS:
+        if pattern.match(path):
+            break
+    else:
+        return
+    if method == "DELETE":
+        return
+    fields = api_fields(args, cwd)
+    creating = method in ("", "POST") and body_required
+    if kind == "pr" and not creating and "title" not in fields and "body" not in fields:
+        return
+    check_post(kind, fields.get("title") if kind == "pr" else None, fields.get("body"), creating)
 
 
 def approves(args):
@@ -257,6 +397,8 @@ def check_gh(argv, cwd):
         raise Blocked("gh pr review --approve is not allowed; only Nick approves")
     if group not in GH_WRITES:
         return
+    if group in ("pr", "issue"):
+        check_gh_post(group, sub, args[2:], cwd)
     if GH_WRITES[group] and sub not in GH_WRITES[group]:
         return
     if group == "gist":
@@ -296,6 +438,8 @@ def strip_heredocs(command):
     def keep_head(m):
         if not m.group(1):
             expanding.append(m.group(3))
+        line_start = command.rfind("\n", 0, m.start()) + 1
+        HEREDOCS.append((command[line_start:m.start(3)].rstrip("\n"), m.group(3)))
         return m.group(0)[:m.start(3) - m.start(0)].rstrip("\n") + "\n"
     return HEREDOC.sub(keep_head, command), expanding
 
@@ -346,6 +490,7 @@ def main():
         return 0
     command = data.get("tool_input", {}).get("command", "")
     cwd = data.get("cwd") or os.getcwd()
+    HEREDOCS.clear()
     try:
         check(command, cwd)
     except Blocked as e:

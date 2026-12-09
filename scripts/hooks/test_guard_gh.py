@@ -38,6 +38,23 @@ def main():
     fs = make_repo(root, "fs", {"origin": "https://github.com/flowscripter/example-cli.git"}, "feat-x")
     fs_main = make_repo(root, "fsmain", {"origin": "git@github.com:flowscripter/example-cli.git"}, "main")
     fs_ssh = make_repo(root, "fsssh", {"origin": "git@github.com:flowscripter/example-cli.git"}, "feat-x")
+    M = "<!-- flowscripter-agent:v1 -->"
+    files = {
+        "b.md": f"Adds x.\n\nRefs #3\n\n{M}\n",
+        "c.md": f"Done.\n\n**For Nick:** approve https://github.com/flowscripter/example-cli/pull/4\n{M}\n",
+        "fixes.md": f"Adds x.\n\nFixes #3\n\n{M}\n",
+        "closes.md": f"Adds x.\n\ncloses flowscripter/example-cli#3\n{M}\n",
+        "nomarker.md": "Adds x.\n\nRefs #3\n",
+        "coauthor.md": f"Adds x.\n\nCo-Authored-By: Claude <noreply@anthropic.com>\n{M}\n",
+        "generated.md": f"Adds x.\n\n\U0001F916 Generated with [Claude Code](https://claude.com/claude-code)\n{M}\n",
+        "quoted.md": f"The rule bans AI attribution (`Co-Authored-By: Claude`, \"Generated with Claude Code\").\n{M}\n",
+        "pr.json": json.dumps({"title": "fix: x", "body": f"Refs #3\n{M}"}),
+        "badpr.json": json.dumps({"title": "Fix x", "body": f"Refs #3\n{M}"}),
+    }
+    fs_dir = os.path.join(root, "fs")
+    for name, text in files.items():
+        with open(os.path.join(fs_dir, name), "w", encoding="utf-8") as f:
+            f.write(text)
     fork = make_repo(root, "fork", {"origin": "https://github.com/flowscripter/winget-pkgs.git",
                                     "upstream": "https://github.com/microsoft/winget-pkgs.git"}, "feat-x")
 
@@ -108,7 +125,7 @@ def main():
         (fs, "git push origin feat-x > /tmp/log 2>&1", False),
         (fs, "git push origin main 2>&1 | tail -1", True),
         (fs, "gh pr merge 3 >out.txt", True),
-        (fs, "gh pr create -R flowscripter/example-cli --title t --body-file b.md &> /dev/null", False),
+        (fs, "gh pr create -R flowscripter/example-cli --title 'fix: t' --body-file b.md &> /dev/null", False),
         (fs, "gh pr review 12 --approve -R flowscripter/example-cli", True),
         (fs, "gh pr review 12 -a -R flowscripter/example-cli", True),
         (fs, "gh pr review 12 -ab ok -R flowscripter/example-cli", True),
@@ -120,6 +137,47 @@ def main():
         (fs, "gh api -X POST repos/flowscripter/example-cli/pulls/4/reviews/9/events -f event=APPROVE", True),
         (fs, "gh api -X POST repos/flowscripter/example-cli/pulls/4/reviews -f event=COMMENT -f body=x", False),
         (fs, "gh api graphql -f query='mutation { addPullRequestReview(input: {pullRequestId: \"x\", event: APPROVE}) { clientMutationId } }'", True),
+        # posting rules: Refs not Fixes, marker last, no AI attribution, conventional PR title
+        (fs, "gh pr create -R flowscripter/example-cli --title 'fix: x' --body-file fixes.md", True),
+        (fs, "gh pr create -R flowscripter/example-cli --title 'fix: x' --body-file closes.md", True),
+        (fs, "gh pr create -R flowscripter/example-cli --title 'fix: x' --body-file nomarker.md", True),
+        (fs, "gh pr create -R flowscripter/example-cli --title 'fix: x' --body-file coauthor.md", True),
+        (fs, "gh pr create -R flowscripter/example-cli --title 'fix: x' --body-file generated.md", True),
+        (fs, "gh pr create -R flowscripter/example-cli --title 'Fix x' --body-file b.md", True),
+        (fs, "gh pr create -R flowscripter/example-cli --title 'feat(sweep)!: x' --body-file b.md", False),
+        (fs, "gh pr create -R flowscripter/example-cli --body-file b.md", True),
+        (fs, "gh pr create -R flowscripter/example-cli --title 'fix: x' --fill", True),
+        (fs, "gh pr create -R flowscripter/example-cli --title 'fix: x' --body-file missing.md", True),
+        (fs, "gh pr create -R flowscripter/example-cli --title 'fix: x' --body-file -", True),
+        (fs, "gh pr edit 4 -R flowscripter/example-cli --title 'update stuff'", True),
+        (fs, "gh pr edit 4 -R flowscripter/example-cli --add-label x", False),
+        (fs, "gh pr comment 4 -R flowscripter/example-cli --body 'looks good'", True),
+        (fs, f"gh pr comment 4 -R flowscripter/example-cli --body 'Fixes #3 in the next push. {M}'", False),
+        (fs, "gh issue comment 5 -R flowscripter/example-cli --body-file nomarker.md", True),
+        (fs, "gh issue comment 5 -R flowscripter/example-cli --body-file quoted.md", False),
+        (fs, "gh issue create -R flowscripter/example-cli --title 'Anything' --body-file b.md", False),
+        (fs, "gh issue create -R flowscripter/example-cli --title 'Anything' --body-file coauthor.md", True),
+        (fs, "gh issue edit 5 -R flowscripter/example-cli --add-label bug", False),
+        (fs, "gh issue edit 5 -R flowscripter/example-cli --body 'new body'", True),
+        (fs, "f=$(mktemp); cat > \"$f\" <<'EOF'\nDone.\n\n" + M + "\nEOF\ngh issue comment 5 -R flowscripter/example-cli --body-file \"$f\"", False),
+        (fs, "cat >/tmp/x.md <<'EOF'\nDone.\nEOF\ngh issue comment 5 -R flowscripter/example-cli --body-file /tmp/x.md", True),
+        (fs, "gh issue comment 5 -R flowscripter/example-cli --body-file - <<'EOF'\nDone.\n" + M + "\nEOF", False),
+        (fs, "gh issue comment 5 -R flowscripter/example-cli --body-file - <<'EOF'\nDone.\nEOF", True),
+        (fs, "gh api -X POST repos/flowscripter/example-cli/issues/5/comments -f body=hi", True),
+        (fs, f"gh api -X POST repos/flowscripter/example-cli/issues/5/comments -f 'body=hi {M}'", False),
+        (fs, "gh api -X POST repos/flowscripter/example-cli/issues/5/comments -F body=@c.md", False),
+        (fs, "gh api -X POST repos/flowscripter/example-cli/issues/5/comments -F body=@nomarker.md", True),
+        (fs, "gh api -X PATCH repos/flowscripter/example-cli/issues/comments/77 -f body=edited", True),
+        (fs, "gh api -X POST repos/flowscripter/example-cli/pulls/4/comments/9/replies -f body=done", True),
+        (fs, "gh api -X POST repos/flowscripter/example-cli/pulls/4/comments/9/replies -F body=@c.md", False),
+        (fs, "gh api -X PATCH repos/flowscripter/example-cli/pulls/4 -f title='Update x'", True),
+        (fs, "gh api -X PATCH repos/flowscripter/example-cli/pulls/4 -f title='fix: x' -F body=@fixes.md", True),
+        (fs, "gh api -X PATCH repos/flowscripter/example-cli/pulls/4 -f title='fix: x' -F body=@b.md", False),
+        (fs, "gh api -X PATCH repos/flowscripter/example-cli/pulls/4 -f state=closed", False),
+        (fs, "gh api -X POST repos/flowscripter/example-cli/pulls --input pr.json", False),
+        (fs, "gh api -X POST repos/flowscripter/example-cli/pulls --input badpr.json", True),
+        (fs, "gh api -X POST repos/flowscripter/example-cli/issues -f title=x -F body=@generated.md", True),
+        (fs, "gh api -X PATCH repos/flowscripter/example-cli/issues/5 -f type=Task", False),
     ]
     failures = 0
     for cwd, cmd, expect, *opt in cases:
