@@ -68,15 +68,17 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: updated-dependencies
+      - name: Choose PR title
+        id: title
+        uses: flowscripter/.github/actions/dependency-update-title@v1
       - name: Create PR
         id: create-pr
         uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8
         with:
           token: ${{ secrets.CLAUDE_CREATE_PR_TOKEN }}
-          commit-message: 'chore: update dependencies'
-          title: 'chore: update dependencies'
-          body: |
-            chore: update dependencies
+          commit-message: ${{ steps.title.outputs.title }}
+          title: ${{ steps.title.outputs.title }}
+          body: ${{ steps.title.outputs.title }}
           branch: update-dependencies
           assignees: vectronic
       - name: Enable Pull Request Automerge

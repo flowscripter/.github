@@ -1,0 +1,20 @@
+name: dependency-update-title
+description: 'Choose the conventional-commit title of a dependency-update PR. An update that leaves the runtime dependencies and their lock file closure unchanged gets a build title, which semantic-release does not release; any other update gets chore, which releases a patch. Run it in the checkout of the base branch with the updated package.json and bun.lock, or Cargo.toml and Cargo.lock, in the working tree.'
+outputs:
+  title:
+    description: "'build(deps-dev): update dev dependencies' or 'chore: update dependencies'"
+    value: ${{ steps.classify.outputs.title }}
+runs:
+  using: "composite"
+  steps:
+    - name: Classify the update
+      id: classify
+      run: |
+        result=$(python3 -I "$GITHUB_ACTION_PATH/release_impact.py" HEAD)
+        printf '### Dependency update\n\n%s\n' "$result" >> "$GITHUB_STEP_SUMMARY"
+        if [ "$(head -n1 <<< "$result")" = "dev-only" ]; then
+          echo "title=build(deps-dev): update dev dependencies" >> "$GITHUB_OUTPUT"
+        else
+          echo "title=chore: update dependencies" >> "$GITHUB_OUTPUT"
+        fi
+      shell: bash
