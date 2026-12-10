@@ -50,7 +50,7 @@ Each project type has a corresponding check action, test action, and release wor
 ## Release Artifact Targets
 
 - **Bun executable:** Linux x64/arm64 (zip+sha256), Windows x64/arm64 (signed zip+sha256), macOS aarch64 (signed+notarized zip+sha256). Also updates Homebrew tap and Winget package.
-- **Bun + Rust FFI library:** Linux x64/arm64 (.so), Windows x64/arm64 (signed .dll), macOS (.dylib, signed+notarized). The `ffiLibBaseUri` field in `package.json` is updated to point to the release download URL. The prepare step then re-runs `bun run build` (when the repo has a build script), because a bundle inlines `package.json` and would otherwise carry the previous release's URL.
+- **Bun + Rust FFI library:** Linux x64/arm64 (.so), Windows x64/arm64 (signed .dll), macOS (.dylib, signed+notarized). The prepare step sets `package.json`'s `version` to the release version and `ffiLibBaseUri` to the release download URL, then re-runs `bun run build` (when the repo has a build script), because a bundle inlines `package.json` and would otherwise carry the previous release's version and URL (`@semantic-release/npm` bumps `version` only after the prepare step). The other Bun release workflows build before semantic-release runs, so a bundle there would also inline the previous version; no repo using them bundles `package.json` today.
 
 ## Executable Functional Tests
 
