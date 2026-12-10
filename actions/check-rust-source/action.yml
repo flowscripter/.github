@@ -13,6 +13,10 @@ inputs:
     description: 'Fail when a coverage threshold is not met (true or false). When false, coverage is only reported'
     required: false
     default: 'false'
+  api-doc-links:
+    description: 'API doc link check: off, report (job summary only) or gate (fail pull_request runs on missing or stale README links)'
+    required: false
+    default: 'report'
 outputs:
   coverage-total:
     description: 'Total line coverage in percent with one decimal, empty when there is no coverage data'
@@ -38,6 +42,10 @@ runs:
     - name: Generate docs
       run: cargo doc
       shell: bash
+    - name: Check API doc links
+      uses: flowscripter/.github/actions/api-doc-links@v1
+      with:
+        mode: ${{ inputs.api-doc-links }}
     - name: Check coverage
       run: |
         rustup default nightly

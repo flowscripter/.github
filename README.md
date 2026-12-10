@@ -43,6 +43,24 @@ jobs:
 
 Each release writes the version, coverage, license and (for Pages types) docs badges to the repo's orphan `badges` branch, served from `https://raw.githubusercontent.com/flowscripter/<repo>/badges/<name>.svg`. The badge block every README copies is in [Repository Layout](docs/repository-layout.md#badge-block). The design is in [ADR 0004](docs/adr/0004-in-house-coverage.md).
 
+## API Doc Links
+
+In the repos with hosted API docs, an exported symbol name in `README.md` or `README/*.md` prose, written as inline code (`` `NpmjsPluginRepository` ``), is a link to the symbol's page: typedoc on `https://flowscripter.github.io/<repo>/`, or for a crate on docs.rs. A symbol from another flowscripter repo links to that repo's docs. The links are committed, with absolute URLs, so they work on GitHub, on npmjs.com and offline.
+
+[actions/api-doc-links/](actions/api-doc-links/) maintains them. Run it from the repo root after building the docs:
+
+```bash
+bunx typedoc index.ts
+cargo doc --no-deps    # crates only
+python3 -I ~/projects/flowscripter/.github/actions/api-doc-links/api_doc_links.py --fix
+```
+
+It looks a name up in the repo's own typedoc build (`docs/`), then its own rustdoc build (`target/doc/<crate>/`), then the published docs of its `@flowscripter/*` dependencies (`package.json`) and `flowscripter_*` crates (`Cargo.toml`), in that order. Only an inline code span whose whole text is the name counts; code blocks, Mermaid diagrams, HTML, headings and the text of other links are skipped. `--fix` adds missing links, rewrites links whose page has moved, and unlinks a symbol that no longer exists. `--check` reports the same without changing anything and exits 1, and `--probe` requests every link and reports any that doesn't return 200.
+
+For a name that shouldn't be linked, put `<!-- api-doc-links: ignore Name OtherName -->` anywhere in the file, or `<!-- api-doc-links: ignore-file -->` to skip the file.
+
+Each `check-*-source` action runs `--check` after building the docs and writes the result to the job summary. Its `api-doc-links` input is `off`, `report` (the default: the summary only) or `gate` (fail `pull_request` runs on a missing or stale link; push runs only report). The tests are in `actions/api-doc-links/test_api_doc_links.py` and run in the `test-scripts` check.
+
 ## Git Hooks
 
 [scripts/git-hooks/](scripts/git-hooks/) holds the git hooks that check the loop rules at commit and push time, before CI or review would catch them. They run only in repos whose `origin` is a flowscripter repo and do nothing elsewhere. Each failure names the rule it checks.
