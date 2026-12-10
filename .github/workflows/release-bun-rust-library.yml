@@ -140,18 +140,16 @@ jobs:
             exit 1
           fi
         shell: bash
-  pages:
+  pages-build:
     runs-on: ubuntu-latest
     needs:
       - release
     if: needs.release.outputs.tag != ''
     permissions:
       contents: read
-      id-token: write
-      pages: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      pages: read
+    outputs:
+      artifact-name: github-pages-${{ github.run_attempt }}
     steps:
       - name: Checkout source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -175,11 +173,36 @@ jobs:
         with:
           name: github-pages-${{ github.run_attempt }}
           path: 'docs/'
+  # Deploying in the job that uploaded the artifact can fail with "No artifacts named ..."
+  # because the artifact list lags the upload (actions/deploy-pages#451). A separate job
+  # gives the upload time to show up, and the retry covers the longer delays seen upstream.
+  pages:
+    runs-on: ubuntu-latest
+    needs:
+      - pages-build
+    permissions:
+      id-token: write
+      pages: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url || steps.deployment-retry.outputs.page_url }}
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
+        continue-on-error: true
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
         with:
-          artifact_name: github-pages-${{ github.run_attempt }}
+          artifact_name: ${{ needs.pages-build.outputs.artifact-name }}
+      - name: Wait before retrying the deploy
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 60
+        shell: bash
+      - name: Retry deploy to GitHub Pages
+        id: deployment-retry
+        if: steps.deployment.outcome == 'failure'
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
+        with:
+          artifact_name: ${{ needs.pages-build.outputs.artifact-name }}
   badges:
     runs-on: ubuntu-latest
     needs:
