@@ -1,0 +1,39 @@
+name: api-doc-links
+description: 'Check that exported symbol names in README.md and README/*.md link to the hosted API docs, and report missing or stale links in the job summary'
+inputs:
+  mode:
+    description: 'off (skip), report (summary only, never fails) or gate (fail on missing or stale links, on pull_request runs only)'
+    required: false
+    default: 'report'
+  typedoc-dir:
+    description: 'typedoc output folder, relative to the repo root'
+    required: false
+    default: 'docs'
+  rustdoc-dir:
+    description: 'rustdoc output folder of the crate. Empty means target/doc/<crate> when Cargo.toml exists; none skips the crate'
+    required: false
+    default: ''
+runs:
+  using: "composite"
+  steps:
+    - name: Check API doc links
+      if: inputs.mode != 'off'
+      run: |
+        case "$MODE" in
+          report|gate) ;;
+          *) echo "::error::api-doc-links: mode must be off, report or gate, not '$MODE'"; exit 1 ;;
+        esac
+        args=(--check --typedoc-dir "$TYPEDOC_DIR")
+        if [ -n "$RUSTDOC_DIR" ]; then args+=(--rustdoc-dir "$RUSTDOC_DIR"); fi
+        status=0
+        python3 -I "$GITHUB_ACTION_PATH/api_doc_links.py" "${args[@]}" || status=$?
+        if [ "$status" -ne 0 ]; then
+          if [ "$MODE" = gate ] && [ "$EVENT" = pull_request ]; then exit "$status"; fi
+          echo "::warning::API doc links are missing or stale, or could not be checked. See the job summary (mode $MODE, not gating this run)"
+        fi
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+        EVENT: ${{ github.event_name }}
+        TYPEDOC_DIR: ${{ inputs.typedoc-dir }}
+        RUSTDOC_DIR: ${{ inputs.rustdoc-dir }}
