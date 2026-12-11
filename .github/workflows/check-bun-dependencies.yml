@@ -30,6 +30,13 @@ jobs:
         continue-on-error: true
         run: bun install --frozen-lockfile --minimum-release-age 259200
         shell: bash
+      # Bun and Rust libraries' tests load the native library from target/release.
+      - name: Build Rust library
+        if: steps.install.outcome == 'success' && hashFiles('Cargo.toml') != ''
+        run: |
+          rustup default nightly
+          cargo build --release
+        shell: bash
       - name: Run tests
         run: bun test
         shell: bash
