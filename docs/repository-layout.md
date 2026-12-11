@@ -65,6 +65,8 @@ The build badge links to the successful runs of the release workflow on `main`. 
 
 Longer user and developer docs go in `README/` and are linked from `## Documentation`. `## Design Records` links `design/adr/` and `design/changes/`.
 
+In the types with hosted API docs (`"pages": true`, and crates published to crates.io), an exported symbol name written as inline code in `README.md` or `README/*.md` prose links to its page in the API docs, its own repo's or a flowscripter dependency's. The links are maintained by `actions/api-doc-links` (`--fix`), not by hand; see [API Doc Links](../README.md#api-doc-links).
+
 ## Bun Repos
 
 Shared by the bun-library, bun-executable, bun-webapp, bun-rust-library and bun-wasm-rust-library types.

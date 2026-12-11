@@ -25,3 +25,5 @@ jobs:
         run: python3 -I actions/approve-flowscripter-updates/test_trusted_update.py
       - name: Git hook tests
         run: python3 -I scripts/git-hooks/test_hooks.py
+      - name: API doc link tests
+        run: python3 -I actions/api-doc-links/test_api_doc_links.py
