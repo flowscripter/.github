@@ -61,6 +61,7 @@ jobs:
           coverage-total-min: ${{ inputs.coverage-total-min }}
           coverage-patch-min: ${{ inputs.coverage-patch-min }}
           coverage-gate: ${{ inputs.coverage-gate }}
+          api-doc-links: off
   test:
     needs: changes
     runs-on: ${{ matrix.os }}

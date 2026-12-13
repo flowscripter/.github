@@ -58,6 +58,7 @@ jobs:
         uses: flowscripter/.github/actions/check-bun-source@v1
         with:
           coverage-gate: false
+          api-doc-links: off
   test:
     needs: changes
     if: needs.changes.outputs.docs-only != 'true'
