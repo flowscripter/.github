@@ -91,7 +91,7 @@ For each in-scope repo, take the newest completed run of each workflow on the de
 - **`security-alerts` on `.github`:** open or comment on its CI-failure issue like any other failure (marker `flowscripter-ci-failure:.github/security-alerts`). Name only the failing repos and the kind of problem from the run log (Dependabot, CodeQL, secret scanning, settings drift), never packages or advisories. The bot token can't read alerts, so for alerts the card goes to Review with a `**For Nick:**` line asking him to check them and say which to fix or dismiss; once he has, the main session raises the fixes. Settings drift and failures of the script itself are fixed like any `ci-fix`.
 - A `ci-fix` issue whose workflow passes again and has no open PR goes under WAITING ON NICK as `<repo>#<n>: CI passing again, can be closed`.
 
-**Dependency-update PRs** (`chore: update dependencies`, branch `update-dependencies`, by Nick or the bot): green with no approval goes under WAITING ON NICK as `dependency update ready to approve`. If a check fails, find out whether the cause is on `main` or in the bump, and report ACTIONABLE `[ci-fix]`. Fixes go in a separate PR against `main`, never on that branch.
+**Dependency-update PRs** (`chore: update dependencies` or `build(deps-dev): update dev dependencies`, branch `update-dependencies`, by Nick or the bot): green with no approval goes under WAITING ON NICK as `dependency update ready to approve`. If a check fails, find out whether the cause is on `main` or in the bump, and report ACTIONABLE `[ci-fix]`. Fixes go in a separate PR against `main`, never on that branch.
 
 Also allowed: updating an out-of-date PR branch with no conflicts (`gh api -X PUT repos/flowscripter/<repo>/pulls/<n>/update-branch`).
 
