@@ -21,6 +21,8 @@ jobs:
         run: python3 -I actions/coverage-report/test_coverage.py
       - name: Badge tests
         run: python3 -I actions/publish-badges/test_badges.py
+      - name: Dependency update title tests
+        run: python3 -I actions/dependency-update-title/test_release_impact.py
       - name: Trusted update tests
         run: python3 -I actions/approve-flowscripter-updates/test_trusted_update.py
       - name: Git hook tests
