@@ -16,3 +16,19 @@ runs:
       run: bun test
       shell: bash
       if: hashFiles('tests/**') != ''
+    - name: Check for browser tests
+      id: browser
+      if: runner.os == 'Linux' && runner.arch == 'X64'
+      run: |
+        if jq -e '.scripts["test:browser"]' package.json > /dev/null 2>&1; then
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+        fi
+      shell: bash
+    - name: Install Playwright browsers
+      if: steps.browser.outputs.enabled == 'true'
+      run: bunx playwright install --with-deps chromium firefox
+      shell: bash
+    - name: Run browser tests
+      if: steps.browser.outputs.enabled == 'true'
+      run: bun run test:browser
+      shell: bash
