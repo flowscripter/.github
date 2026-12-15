@@ -63,7 +63,7 @@ repos:
     dependents: []
   "io-gateway-http":
     packages: ["@flowscripter/io-gateway-http"]
-    depends_on: ["io-plugin-filesystem", "io-plugin-http", "io-plugin-s3", "pluggable-io-framework", "pluggable-io-framework-api"]
+    depends_on: ["io-plugin-filesystem", "io-plugin-filesystem-native", "io-plugin-http", "io-plugin-s3", "pluggable-io-framework", "pluggable-io-framework-api"]
     dependents: []
   "io-plugin-filesystem":
     packages: ["@flowscripter/io-plugin-filesystem"]
@@ -72,7 +72,7 @@ repos:
   "io-plugin-filesystem-native":
     packages: ["@flowscripter/io-plugin-filesystem-native", "flowscripter_io_plugin_filesystem_native"]
     depends_on: ["bun-ffi-loader", "dynamic-plugin-framework", "io-plugin-filesystem", "pluggable-io-framework", "pluggable-io-framework-api"]
-    dependents: []
+    dependents: ["io-gateway-http"]
   "io-plugin-http":
     packages: ["@flowscripter/io-plugin-http"]
     depends_on: ["dynamic-plugin-framework", "pluggable-io-framework-api"]
@@ -142,10 +142,10 @@ release_order:
   - "pluggable-io-framework"
   - "flowscripter-io-cli"
   - "homebrew-tap"
+  - "io-plugin-filesystem-native"
   - "io-plugin-http"
   - "io-plugin-s3"
   - "io-gateway-http"
-  - "io-plugin-filesystem-native"
   - "plugin-api"
   - "runtime"
   - "template-bun-library"
