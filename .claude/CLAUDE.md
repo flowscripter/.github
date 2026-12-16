@@ -60,6 +60,10 @@ Bun executables use Python Behave for functional/BDD tests (`functional_tests/` 
 
 Bun webapps use Python Behave with Firefox + geckodriver for browser-based functional tests.
 
+## Browser Tests
+
+Opt-in: a Bun repo that defines a `test:browser` script in `package.json` gets two extra steps in `run-bun-tests` (after `bun test`) and `run-bun-webapp-tests` (after the build, before Behave): `bunx playwright install --with-deps chromium firefox`, then `bun run test:browser`. A detection step (`id: browser`) runs `jq` on Linux x64 only, so the other four matrix runners and repos without the script skip both steps. No `workflow_call` inputs are involved.
+
 ## Code Signing
 
 - **Windows (executables):** `release-bun-executable.yml` signs with Azure Artifact Signing: `azure/login` over GitHub OIDC (caller grants `id-token: write`), then `azure/artifact-signing-action`. The service principal's only role is the signer role on the signing account, so it sees no subscription and `azure/login` runs with `allow-no-subscriptions: true` and no `subscription-id`. Settings are org variables, not secrets (`AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_SIGNING_ENDPOINT`, `AZURE_SIGNING_ACCOUNT`, `AZURE_SIGNING_CERTIFICATE_PROFILE`); signing is skipped with a notice when `AZURE_CLIENT_ID` or `AZURE_SIGNING_ACCOUNT` is unset. The action doesn't run on ARM runners, so arm64 is compiled on `windows-11-arm` (`build-windows-arm64`) and signed and released on `windows-latest`. Each repo needs an Entra federated credential whose subject is the repo's `sub_claim_prefix` (`gh api repos/flowscripter/<repo>/actions/oidc/customization/sub`) plus `:ref:refs/heads/main`: `repo:flowscripter/<repo>` for repos created up to 2026-07, and the immutable `repo:flowscripter@40216570/<repo>@<repo id>` for repos created from 2026-08. Setup: `docs/windows-code-signing.md`.

@@ -16,12 +16,31 @@ runs:
     - name: Add preinstalled geckodriver to PATH
       run: echo "$GECKOWEBDRIVER" >> "$GITHUB_PATH"
       shell: bash
-    - name: Behave Tests
+    - name: Install dependencies and build
       run: |
         bun ci
         if jq -e '.scripts.build' package.json > /dev/null 2>&1; then
           bun run build
         fi
+      shell: bash
+    - name: Check for browser tests
+      id: browser
+      if: runner.os == 'Linux' && runner.arch == 'X64'
+      run: |
+        if jq -e '.scripts["test:browser"]' package.json > /dev/null 2>&1; then
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+        fi
+      shell: bash
+    - name: Install Playwright browsers
+      if: steps.browser.outputs.enabled == 'true'
+      run: bunx playwright install --with-deps chromium firefox
+      shell: bash
+    - name: Run browser tests
+      if: steps.browser.outputs.enabled == 'true'
+      run: bun run test:browser
+      shell: bash
+    - name: Behave Tests
+      run: |
         cd functional_tests
         pip3 install -r pip-requirements.txt
         behave
