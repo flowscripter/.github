@@ -144,6 +144,8 @@ def summarize(comments):
         if c["at"] > last_ours:
             commands += [{"command": m.group(1), "detail": m.group(2).strip(), "at": c["at"], "url": c.get("url")}
                          for m in COMMAND.finditer(c.get("body") or "")]
+    ever = [m.group(1) for c in sorted(nicks, key=lambda c: c["at"]) for m in COMMAND.finditer(c.get("body") or "")]
+    parked = bool(ever) and ever[-1] == "park"
     newest_ours = max(ours, key=lambda c: c["at"], default=None)
     decided = (newest_ours is not None and newest_ours["author"] == BOT
                and DECIDED.match(newest_ours.get("body") or "") is not None
@@ -160,6 +162,7 @@ def summarize(comments):
         "nick_last_word": bool(last_nick) and last_nick > last_ours,
         "commands": commands,
         "latest_command": commands[-1]["command"] if commands else None,
+        "parked": parked,
         "decided_in_session": decided,
         "for_nick": for_nick,
         "nick_review": nick_review(comments),
@@ -221,6 +224,13 @@ def transition(card, issue, facts, prs=(), now=None):
             return {"to": "Review", "report": "fix" if facts["nick_last_word"] else None, "reason": "bot proposal"}
         return None
     if status == "Backlog":
+        live = [p for p in prs if p["state"] in ("OPEN", "MERGED")]
+        if live and not facts.get("parked"):
+            docs = {k: any((p.get("title") or "").startswith("docs(%s):" % k) for p in live) for k in ("spec", "plan")}
+            code = any(not (p.get("title") or "").startswith(("docs(spec):", "docs(plan):")) for p in live)
+            to = "In Progress" if code else ("Plan" if docs["plan"] else "Spec")
+            return {"to": to, "report": None,
+                    "reason": "card left in Backlog after work started: %s" % ", ".join(p["url"] for p in live)}
         if issue.get("open_blockers") and facts["latest_command"] != "go":
             return None
         if facts["latest_command"] == "go" or not facts["bot_commented"]:

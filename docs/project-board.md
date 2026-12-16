@@ -6,7 +6,7 @@ Shared by the sweep and the stage skills. The full design is in [agentic-sdlc-de
 
 | Status | Meaning | Who moves it out |
 |---|---|---|
-| Backlog | Raised, not started; or parked by `/park` | main session on pickup |
+| Backlog | Raised, not started; or parked by `/park` | main session on pickup; sweep, when a card not parked has an open or merged referencing PR -> the stage that PR belongs to |
 | Spec | spec.md PR being written or waiting on Nick | sweep, when the spec PR is merged -> Plan |
 | Plan | plan.md PR being written or waiting on Nick | sweep, when the plan PR is merged and the split is done -> In Progress |
 | In Progress | code work under way (parent: while any sub-issue is open) | main session / sweep -> Review |
