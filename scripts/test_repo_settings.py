@@ -109,6 +109,12 @@ class RepoOptions(unittest.TestCase):
         repo = dict(rs.REPO_OPTIONS, name="runtime", has_wiki=True, has_projects=False)
         self.assertEqual(rs.option_diffs(repo), {"has_wiki": False})
 
+    def test_template_repo_must_be_template(self):
+        self.assertTrue(rs.repo_options("template-bun-webapp")["is_template"])
+        self.assertNotIn("is_template", rs.repo_options("runtime"))
+        repo = dict(rs.REPO_OPTIONS, name="template-bun-webapp", has_wiki=False, has_projects=False, is_template=False)
+        self.assertEqual(rs.option_diffs(repo), {"is_template": True})
+
 
 if __name__ == "__main__":
     unittest.main()
