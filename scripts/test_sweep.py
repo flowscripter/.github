@@ -171,6 +171,27 @@ class Transition(unittest.TestCase):
     def test_parked_backlog(self):
         self.assertIsNone(sweep.transition({"status": "Backlog"}, issue(), self.facts(c("vectronic-claude", "2026-11-01T00:00:00Z"))))
 
+    def test_backlog_with_code_pr_moves_to_in_progress(self):
+        prs = [{"state": "MERGED", "title": "docs: link symbols", "url": "u/70"}]
+        m = sweep.transition({"status": "Backlog"}, issue(), self.facts(c("vectronic", "2026-11-01T00:00:00Z", "/go")), prs)
+        self.assertEqual((m["to"], m["report"]), ("In Progress", None))
+
+    def test_backlog_with_spec_or_plan_pr(self):
+        spec = [{"state": "OPEN", "title": "docs(spec): x", "url": "u/1"}]
+        plan = spec + [{"state": "MERGED", "title": "docs(plan): x", "url": "u/2"}]
+        self.assertEqual(sweep.transition({"status": "Backlog"}, issue(), self.facts(), spec)["to"], "Spec")
+        self.assertEqual(sweep.transition({"status": "Backlog"}, issue(), self.facts(), plan)["to"], "Plan")
+
+    def test_backlog_ignores_closed_prs_and_parked_cards(self):
+        closed = [{"state": "CLOSED", "title": "fix: x", "url": "u/1"}]
+        self.assertEqual(sweep.transition({"status": "Backlog"}, issue(), self.facts(), closed)["report"], "pickup")
+        live = [{"state": "OPEN", "title": "fix: x", "url": "u/1"}]
+        parked = self.facts(c("vectronic", "2026-11-01T00:00:00Z", "/park"), c("vectronic-claude", "2026-11-01T01:00:00Z"))
+        self.assertIsNone(sweep.transition({"status": "Backlog"}, issue(), parked, live))
+        self.assertTrue(parked["parked"])
+        resumed = self.facts(c("vectronic", "2026-11-01T00:00:00Z", "/park"), c("vectronic", "2026-11-02T00:00:00Z", "/go"))
+        self.assertEqual(sweep.transition({"status": "Backlog"}, issue(), resumed, live)["to"], "In Progress")
+
     def test_blocked_backlog_subissue_not_reported(self):
         blocked = dict(issue(), open_blockers=2)
         self.assertIsNone(sweep.transition({"status": "Backlog"}, blocked, self.facts()))
