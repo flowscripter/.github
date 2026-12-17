@@ -191,10 +191,13 @@ def ruleset_findings(rs, checks):
 
 
 def repo_options(name):
-    """REPO_OPTIONS plus wiki off, and repo projects off except in .github, which holds the org board."""
+    """REPO_OPTIONS plus wiki off, repo projects off except in .github, which holds the org board, and the
+    template flag on for every type's template repo, which `new` creates repos from."""
     opts = dict(REPO_OPTIONS, has_wiki=False)
     if name != ".github":
         opts["has_projects"] = False
+    if name in {t["template"] for t in TYPES.values()}:
+        opts["is_template"] = True
     return opts
 
 
