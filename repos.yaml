@@ -41,6 +41,10 @@ repos:
     packages: ["@flowscripter/example-host-application"]
     depends_on: ["dynamic-plugin-framework", "example-plugin-api"]
     dependents: []
+  "example-host-webapp":
+    packages: []
+    depends_on: ["template-bun-library", "template-bun-wasm-rust-library"]
+    dependents: []
   "example-plugin":
     packages: ["@flowscripter/example-plugin"]
     depends_on: ["dynamic-plugin-framework", "example-plugin-api"]
@@ -104,7 +108,7 @@ repos:
   "template-bun-library":
     packages: ["@flowscripter/template-bun-library"]
     depends_on: []
-    dependents: ["template-bun-executable", "template-bun-webapp"]
+    dependents: ["example-host-webapp", "template-bun-executable", "template-bun-webapp"]
   "template-bun-rust-library":
     packages: ["@flowscripter/template-bun-rust-library", "flowscripter_template_bun_rust_library"]
     depends_on: ["bun-ffi-loader", "template-rust-library"]
@@ -112,7 +116,7 @@ repos:
   "template-bun-wasm-rust-library":
     packages: ["@flowscripter/template-bun-wasm-rust-library", "flowscripter_template_bun_wasm_rust_library"]
     depends_on: ["template-rust-library"]
-    dependents: ["template-bun-webapp"]
+    dependents: ["example-host-webapp", "template-bun-webapp"]
   "template-bun-webapp":
     packages: []
     depends_on: ["template-bun-library", "template-bun-wasm-rust-library"]
@@ -135,6 +139,9 @@ release_order:
   - "example-cli-plugin"
   - "example-plugin-api"
   - "example-host-application"
+  - "template-bun-library"
+  - "template-bun-wasm-rust-library"
+  - "example-host-webapp"
   - "example-plugin"
   - "flowscripter-io-cli-hash-native"
   - "pluggable-io-framework-api"
@@ -148,7 +155,5 @@ release_order:
   - "io-gateway-http"
   - "plugin-api"
   - "runtime"
-  - "template-bun-library"
   - "template-bun-executable"
-  - "template-bun-wasm-rust-library"
   - "template-bun-webapp"
