@@ -11,7 +11,7 @@ repos:
     dependents: ["flowscripter-io-cli-hash-native", "io-plugin-filesystem-native", "template-bun-rust-library"]
   "cli":
     packages: ["@flowscripter/cli"]
-    depends_on: []
+    depends_on: ["dynamic-cli-framework"]
     dependents: []
   "docs":
     packages: []
@@ -20,7 +20,7 @@ repos:
   "dynamic-cli-framework":
     packages: ["@flowscripter/dynamic-cli-framework"]
     depends_on: ["dynamic-cli-framework-api", "dynamic-plugin-framework"]
-    dependents: ["example-cli", "example-cli-plugin", "flowscripter-io-cli"]
+    dependents: ["cli", "example-cli", "example-cli-plugin", "flowscripter-io-cli"]
   "dynamic-cli-framework-api":
     packages: ["@flowscripter/dynamic-cli-framework-api"]
     depends_on: ["dynamic-plugin-framework"]
@@ -28,7 +28,7 @@ repos:
   "dynamic-plugin-framework":
     packages: ["@flowscripter/dynamic-plugin-framework"]
     depends_on: []
-    dependents: ["dynamic-cli-framework", "dynamic-cli-framework-api", "example-cli", "example-host-application", "example-plugin", "flowscripter-io-cli", "io-plugin-filesystem", "io-plugin-filesystem-native", "io-plugin-http", "io-plugin-s3", "pluggable-io-framework", "plugin-api"]
+    dependents: ["dynamic-cli-framework", "dynamic-cli-framework-api", "example-cli", "example-host-application", "example-host-webapp", "example-plugin", "flowscripter-io-cli", "io-plugin-filesystem", "io-plugin-filesystem-native", "io-plugin-http", "io-plugin-s3", "pluggable-io-framework", "plugin-api"]
   "example-cli":
     packages: ["@flowscripter/example-cli"]
     depends_on: ["dynamic-cli-framework", "dynamic-cli-framework-api", "dynamic-plugin-framework"]
@@ -43,7 +43,7 @@ repos:
     dependents: []
   "example-host-webapp":
     packages: []
-    depends_on: ["template-bun-library", "template-bun-wasm-rust-library"]
+    depends_on: ["dynamic-plugin-framework", "pluggable-io-framework-api"]
     dependents: []
   "example-plugin":
     packages: ["@flowscripter/example-plugin"]
@@ -92,7 +92,7 @@ repos:
   "pluggable-io-framework-api":
     packages: ["@flowscripter/pluggable-io-framework-api"]
     depends_on: []
-    dependents: ["flowscripter-io-cli", "io-gateway-http", "io-plugin-filesystem", "io-plugin-filesystem-native", "io-plugin-http", "io-plugin-s3", "pluggable-io-framework"]
+    dependents: ["example-host-webapp", "flowscripter-io-cli", "io-gateway-http", "io-plugin-filesystem", "io-plugin-filesystem-native", "io-plugin-http", "io-plugin-s3", "pluggable-io-framework"]
   "plugin-api":
     packages: ["@flowscripter/plugin-api"]
     depends_on: ["dynamic-cli-framework-api", "dynamic-plugin-framework"]
@@ -108,7 +108,7 @@ repos:
   "template-bun-library":
     packages: ["@flowscripter/template-bun-library"]
     depends_on: []
-    dependents: ["example-host-webapp", "template-bun-executable", "template-bun-webapp"]
+    dependents: ["template-bun-executable", "template-bun-webapp"]
   "template-bun-rust-library":
     packages: ["@flowscripter/template-bun-rust-library", "flowscripter_template_bun_rust_library"]
     depends_on: ["bun-ffi-loader", "template-rust-library"]
@@ -116,7 +116,7 @@ repos:
   "template-bun-wasm-rust-library":
     packages: ["@flowscripter/template-bun-wasm-rust-library", "flowscripter_template_bun_wasm_rust_library"]
     depends_on: ["template-rust-library"]
-    dependents: ["example-host-webapp", "template-bun-webapp"]
+    dependents: ["template-bun-webapp"]
   "template-bun-webapp":
     packages: []
     depends_on: ["template-bun-library", "template-bun-wasm-rust-library"]
@@ -128,23 +128,21 @@ repos:
 release_order:
   - ".github"
   - "bun-ffi-loader"
-  - "cli"
-  - "docs"
   - "dynamic-plugin-framework"
   - "dynamic-cli-framework-api"
   - "dynamic-cli-framework"
+  - "cli"
+  - "docs"
   - "example-cli"
   - "template-rust-library"
   - "template-bun-rust-library"
   - "example-cli-plugin"
   - "example-plugin-api"
   - "example-host-application"
-  - "template-bun-library"
-  - "template-bun-wasm-rust-library"
+  - "pluggable-io-framework-api"
   - "example-host-webapp"
   - "example-plugin"
   - "flowscripter-io-cli-hash-native"
-  - "pluggable-io-framework-api"
   - "io-plugin-filesystem"
   - "pluggable-io-framework"
   - "flowscripter-io-cli"
@@ -155,5 +153,7 @@ release_order:
   - "io-gateway-http"
   - "plugin-api"
   - "runtime"
+  - "template-bun-library"
   - "template-bun-executable"
+  - "template-bun-wasm-rust-library"
   - "template-bun-webapp"
