@@ -13,6 +13,10 @@ inputs:
     description: "Precompile JavaScript to bytecode at build time to shorten executable startup (increases build time and executable size). Enabled by default and built as ESM (`--format=esm`), because Bun's `--bytecode` otherwise forces CommonJS output, which cannot compile top-level await (oven-sh/bun#40968); disable with `bytecode: false`"
     required: false
     default: "true"
+  autoload-package-json:
+    description: "Build with `--compile-autoload-package-json`, so the executable resolves bare imports of plugins loaded at runtime (for example from an npm plugin store) from their `package.json` and `node_modules`. Without it only packages embedded in the executable resolve. Disabled by default"
+    required: false
+    default: "false"
 runs:
   using: "composite"
   steps:
@@ -29,7 +33,7 @@ runs:
     - name: Behave Tests
       run: |
         bun ci
-        bun build index.ts --compile ${{ inputs.minify == 'true' && '--minify-whitespace --minify-syntax' || '' }} ${{ inputs.sourcemap == 'true' && '--sourcemap' || '' }} ${{ inputs.bytecode == 'true' && '--bytecode --format=esm' || '' }} --outfile functional_tests/executable
+        bun build index.ts --compile ${{ inputs.minify == 'true' && '--minify-whitespace --minify-syntax' || '' }} ${{ inputs.sourcemap == 'true' && '--sourcemap' || '' }} ${{ inputs.bytecode == 'true' && '--bytecode --format=esm' || '' }} ${{ inputs.autoload-package-json == 'true' && '--compile-autoload-package-json' || '' }} --outfile functional_tests/executable
         cd functional_tests 
         pip3 install -r pip-requirements.txt
         export EXECUTABLE=./executable

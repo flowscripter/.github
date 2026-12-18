@@ -32,6 +32,11 @@ on:
         required: false
         type: boolean
         default: true
+      autoload-package-json:
+        description: "Build with `--compile-autoload-package-json`, so the executable resolves bare imports of plugins loaded at runtime (for example from an npm plugin store) from their `package.json` and `node_modules`. Without it only packages embedded in the executable resolve. Disabled by default"
+        required: false
+        type: boolean
+        default: false
 jobs:
   changes:
     runs-on: ubuntu-latest
@@ -88,3 +93,4 @@ jobs:
           minify: ${{ inputs.minify }}
           sourcemap: ${{ inputs.sourcemap }}
           bytecode: ${{ inputs.bytecode }}
+          autoload-package-json: ${{ inputs.autoload-package-json }}
