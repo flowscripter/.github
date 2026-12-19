@@ -8,7 +8,7 @@ repos:
   "bun-ffi-loader":
     packages: ["@flowscripter/bun-ffi-loader"]
     depends_on: []
-    dependents: ["flowscripter-io-cli-hash-native", "io-plugin-filesystem-native", "template-bun-rust-library"]
+    dependents: ["flowscripter-io-cli-hash-native", "io-plugin-filesystem-native", "io-plugin-mediainfo-native", "template-bun-rust-library"]
   "cli":
     packages: ["@flowscripter/cli"]
     depends_on: ["dynamic-cli-framework"]
@@ -81,6 +81,10 @@ repos:
     packages: ["@flowscripter/io-plugin-http"]
     depends_on: ["dynamic-plugin-framework", "pluggable-io-framework-api"]
     dependents: ["io-gateway-http"]
+  "io-plugin-mediainfo-native":
+    packages: ["@flowscripter/template-bun-rust-library", "flowscripter_template_bun_rust_library"]
+    depends_on: ["bun-ffi-loader", "template-rust-library"]
+    dependents: []
   "io-plugin-s3":
     packages: ["@flowscripter/io-plugin-s3"]
     depends_on: ["dynamic-plugin-framework", "pluggable-io-framework-api"]
@@ -124,7 +128,7 @@ repos:
   "template-rust-library":
     packages: ["flowscripter_template_rust_library"]
     depends_on: []
-    dependents: ["template-bun-rust-library", "template-bun-wasm-rust-library"]
+    dependents: ["io-plugin-mediainfo-native", "template-bun-rust-library", "template-bun-wasm-rust-library"]
 release_order:
   - ".github"
   - "bun-ffi-loader"
@@ -151,6 +155,7 @@ release_order:
   - "io-plugin-http"
   - "io-plugin-s3"
   - "io-gateway-http"
+  - "io-plugin-mediainfo-native"
   - "plugin-api"
   - "runtime"
   - "template-bun-library"
