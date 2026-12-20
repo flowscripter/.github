@@ -50,10 +50,10 @@ runs:
       run: bun run build
       shell: bash
     - name: Lint
-      run: bunx oxlint index.ts src/ tests/
+      run: bun lint --max-warnings=0 --no-error-on-unmatched-pattern index.ts src/ tests/
       shell: bash 
     - name: Format
-      run: bunx oxfmt --check
+      run: bun fmt --check
       shell: bash 
     - name: Generate docs
       run: bunx typedoc index.ts

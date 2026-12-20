@@ -88,7 +88,7 @@ jobs:
             - "@semantic-release/github"
             - - "@semantic-release/exec"
               - verifyConditionsCmd: "semantic-release-rust verify-conditions"
-                prepareCmd: "semantic-release-rust prepare \${nextRelease.version} && bunx oxfmt Cargo.toml"
+                prepareCmd: "semantic-release-rust prepare \${nextRelease.version} && bun fmt Cargo.toml"
                 publishCmd: "semantic-release-rust publish"
             - - "@semantic-release/git"
               - assets: 

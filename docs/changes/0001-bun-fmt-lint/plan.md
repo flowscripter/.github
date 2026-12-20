@@ -41,11 +41,10 @@ Package ids: `WP1` and `WP2` in `.github`, then `lint-<repo>` (10 repos) and `fm
 - **First step:** the Bun 1.4.6 gate above.
 - **Changes:**
   - `actions/check-bun-source/action.yml`, `actions/check-bun-rust-source/action.yml`, `actions/check-bun-wasm-rust-source/action.yml`:
-    - After `Install Bun`, a `Check Bun version` step: read `bun --version`, and fail with `::error::bun fmt and bun lint need Bun 1.4.6 or newer, found <version>` unless `Bun.semver.satisfies(<version>, ">=1.4.6")`. A canary build reports a prerelease such as `1.4.6-canary.1`, which doesn't satisfy the range, so canary fails too.
     - `Lint`: `bunx oxlint index.ts src/ tests/` becomes `bun lint --max-warnings=0 index.ts src/ tests/` (same paths, Decision B).
     - `Format`: `bunx oxfmt --check` becomes `bun fmt --check` (the Rust actions keep `cargo fmt -- --check` after it).
-  - `.github/workflows/release-bun-rust-library.yml` (**Nick-pushed**): in the `release` job, the same version check after `Install Bun`, and `bunx oxfmt Cargo.toml` becomes `bun fmt Cargo.toml` in `prepareCmd`.
-  - `.github/workflows/release-rust-library.yml` (**Nick-pushed**): the same two changes in its `release` job.
+  - `.github/workflows/release-bun-rust-library.yml` (**Nick-pushed**): in the `release` job, `bunx oxfmt Cargo.toml` becomes `bun fmt Cargo.toml` in `prepareCmd`.
+  - `.github/workflows/release-rust-library.yml` (**Nick-pushed**): the same `prepareCmd` change in its `release` job.
   - `setup-bun` stays on `bun-version: "latest"` (Decision C).
 - **Before it's marked ready (agent, locally, Bun 1.4.6 stable):** in clones of `template-bun-library`, `template-bun-rust-library` and `template-bun-wasm-rust-library`, which still list oxfmt and oxlint, run the new `Lint` and `Format` commands and confirm they hand off and pass, then fail on an unformatted file, a lint error and a lint warning. Confirm `bun lint` accepts the three paths when `index.ts` or `tests/` is missing (`bun-ffi-loader` has no `tests/`). Run `bun fmt Cargo.toml` in `template-bun-rust-library` (hand-off) and `template-rust-library` (no `package.json`, Bun's own TOML style) and check `cargo check` still passes. Put the results in the PR body.
 - **After merge (agent):** in `template-bun-library`, push three throwaway branches (an unformatted file, a lint error, a lint-warning-only change), open draft PRs, confirm `check` fails on each and the merge is blocked, then close them and delete the branches. This proves the gate holds through the hand-off during the rollout.
@@ -151,7 +150,7 @@ Order: templates first, so new repos start switched and the AC 2 check can run e
 | 1 | WP1 (actions, workflows), WP2 (`.github` docs, hook), `lint-*` (disable comments), `fmt-*` (dependencies, `bun.lock`, docs); org-wide search in the verify stage |
 | 2 | WP1, checked again in `fmt-template-bun-library` |
 | 3 | WP1 (local run; live check on the next release, Decision E) |
-| 4 | WP1 (version check in every action and workflow that runs `bun fmt` or `bun lint`, the gate) |
+| 4 | WP1 (the gate; `setup-bun` on `latest`, no version check step) |
 | 5 | WP1 (no check names change; `repo-settings.py audit` in the verify stage) |
 | 6 | WP1 (hand-off), `fmt-template-bun-library` (native) |
 | 7 | `lint-*`, `fmt-*` |
@@ -197,7 +196,7 @@ To confirm along with the answers above:
 
 - A. **The style commit also removes the two dev dependencies and updates the docs lines.** Criterion 10 asks for a reformat commit with no config changes, but `bun fmt` only produces Bun's style once the dependencies are gone, repos are squash-only, and splitting them would leave `main` red (criterion 16). The PR keeps them as separate commits for review. The docs lines ride along so that the 26 repos don't each cut a `docs:` patch release for a README edit.
 - B. **Lint scope stays `index.ts src/ tests/`**, the paths oxlint checks today and the ones the spec measured, in CI, the guard hook, the git hook and the docs. Formatting covers the whole repo, as today.
-- C. **`setup-bun` stays on `latest`** with a version check step, rather than pinning `1.4.6`, so there is nothing to bump and the check gives the message criterion 4 asks for.
+- C. **`setup-bun` stays on `latest`** rather than pinning a version, so there is nothing to bump. There is no version check step: the latest Bun is assumed to support `bun fmt` and `bun lint` (Nick, PR #217 review, 2026-12-20).
 - D. **The rollout releases nothing.** `test`, `refactor` and `style` don't release, and a dev-dependency change doesn't affect any published package.
 - E. **Criterion 3's live check is the next real release** of `template-bun-rust-library` and `template-rust-library` after WP1, not a release cut for the purpose. WP1's local run covers it until then, and the verify stage reports it as pending until both have released.
 - F. **38 sub-issues**, one per package, so each `lint-` PR can be reviewed and merged before its repo's `fmt-` PR.

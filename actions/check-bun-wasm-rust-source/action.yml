@@ -59,11 +59,11 @@ runs:
       run: bun run build
       shell: bash
     - name: Lint
-      run: bunx oxlint index.ts src/ tests/
+      run: bun lint --max-warnings=0 --no-error-on-unmatched-pattern index.ts src/ tests/
       shell: bash 
     - name: Format
       run: |
-        bunx oxfmt --check
+        bun fmt --check
         rustup component add rustfmt
         cargo fmt -- --check
       shell: bash 
