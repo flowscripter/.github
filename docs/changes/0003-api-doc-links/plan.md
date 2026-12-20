@@ -175,7 +175,7 @@ Release order from `repos-graph.py --print` (2026-12-10). The repo packages depe
 - **Before starting:** run `--check` and `--probe` in a clean clone of every in-scope repo. All must pass with no missing, stale or non-200 links; otherwise stop and report the repo.
 - **Changes:**
   - `actions/api-doc-links/action.yml` and the four check actions: the `api-doc-links` default becomes `gate`.
-  - `docs/adr/0006-api-doc-links.md`: README symbol names link to the hosted API docs; links are committed and maintained by the shared tool; the check gates PRs only; the lookup order and opt-out.
+  - `docs/adr/0007-api-doc-links.md`: README symbol names link to the hosted API docs; links are committed and maintained by the shared tool; the check gates PRs only; the lookup order and opt-out.
   - `.claude/CLAUDE.md`: one line on the `api-doc-links` action and the local `--fix` command.
   - `.claude/skills/flowscripter-implement/SKILL.md`: when a change touches exported names or README docs, run `--fix` before pushing; a `[cascade-bump]` that fails the link check (an upstream rename) runs `--fix` in the same PR.
 - **Covers:** AC 4, AC 6 (gate), AC 7.
@@ -210,7 +210,7 @@ End products: `example-cli` and `flowscripter-io-cli` (released executables), pl
 
 - **WP1:** `.github` `README.md` (API Doc Links section), `docs/repository-layout.md` (the linking rule).
 - **WP2 to WP13:** none beyond the README links themselves. Where the repo has a `.claude/CLAUDE.md`, add one line pointing to the `--fix` command in `.github`'s README.
-- **WP14:** `docs/adr/0006-api-doc-links.md`, `.github` `.claude/CLAUDE.md`, the `flowscripter-implement` skill.
+- **WP14:** `docs/adr/0007-api-doc-links.md`, `.github` `.claude/CLAUDE.md`, the `flowscripter-implement` skill.
 
 ## Risks
 

@@ -16,7 +16,7 @@ inputs:
   api-doc-links:
     description: 'API doc link check: off, report (job summary only) or gate (fail pull_request runs on missing or stale README links)'
     required: false
-    default: 'report'
+    default: 'gate'
 outputs:
   coverage-total:
     description: 'Total line coverage in percent with one decimal, empty when there is no coverage data'
