@@ -69,6 +69,14 @@ jobs:
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: "latest"
+      - name: Check Bun version
+        run: |
+          version="$(bun --version)"
+          if ! bun -e "process.exit(Bun.semver.satisfies('$version', '>=1.4.6') ? 0 : 1)"; then
+            echo "::error::bun fmt and bun lint need Bun 1.4.6 or newer, found $version"
+            exit 1
+          fi
+        shell: bash
       - name: Perform release
         run: |
           cat <<EOT > .releaserc
@@ -88,7 +96,7 @@ jobs:
             - "@semantic-release/github"
             - - "@semantic-release/exec"
               - verifyConditionsCmd: "semantic-release-rust verify-conditions"
-                prepareCmd: "semantic-release-rust prepare \${nextRelease.version} && bunx oxfmt Cargo.toml"
+                prepareCmd: "semantic-release-rust prepare \${nextRelease.version} && bun fmt Cargo.toml"
                 publishCmd: "semantic-release-rust publish"
             - - "@semantic-release/git"
               - assets: 
