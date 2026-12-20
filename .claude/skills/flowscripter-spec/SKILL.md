@@ -31,7 +31,7 @@ The repo the issue lives in, unless the issue lists several repos, in which case
 - `## Problem` (from What and Why, in your words, short)
 - `## Acceptance criteria` (numbered, each one observable and testable; take Nick's, sharpen wording, never drop one; add missing ones marked `(proposed)`)
 - `## Non-goals`
-- `## Affected repos` (from the edges in the current repo graph, `python3 -I /home/nick/projects/flowscripter/.github/scripts/repos-graph.py --print`, which can be newer than the committed `repos.yaml`; not just the issue's guess; say why each is affected)
+- `## Affected repos` (from the edges in the current repo graph, `python3 -I /home/nick/projects/flowscripter/.github/scripts/repos-graph.py --print`, which can be newer than the committed `repos.yaml`; not just the issue's guess; say why each is affected; a repo listed only under `dev_dependents` uses the package in tests only, so it needs a bump, not a code change)
 - `## Open questions` (only real ones; each with a recommended answer)
 
 No implementation detail beyond what an acceptance criterion needs; that is the plan's job.

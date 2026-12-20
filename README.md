@@ -97,4 +97,4 @@ This replaces any earlier global `pre-push` hook. Format and lint checks are not
 * [docs/](docs/): the org docs linked above, the org ADRs (`adr/`) and the specs and plans for cross-cutting changes (`changes/`).
 * [scripts/](scripts/): repo settings audit and apply, the sweep CLI, the repo graph generator, the security scan tooling, their tests, the agent hooks (`hooks/`) and the git hooks (`git-hooks/`).
 * [security/](security/): `scan-ledger.json`, the record of each repo's last deep security scan.
-* [repos.yaml](repos.yaml): lists every repo, the packages it publishes, its dependencies on other flowscripter repos, and the release order.
+* [repos.yaml](repos.yaml): lists every repo, the packages it publishes, its runtime dependencies (`depends_on`) and dev-only dependencies (`dev_depends_on`) on other flowscripter repos, and the release order.

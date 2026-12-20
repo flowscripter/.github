@@ -60,7 +60,7 @@ Issues are opened with one of three org issue forms. Each has a required field t
 
 The main session picks the route when it takes a Backlog card:
 
-- **Full** (Backlog -> Spec -> Plan -> In Progress): a Change issue that lists more than one repo, or `repos.yaml` shows the affected repo has dependents that need a code change (not just a bump), or the change is a `feat`.
+- **Full** (Backlog -> Spec -> Plan -> In Progress): a Change issue that lists more than one repo, or `repos.yaml` shows the affected repo has dependents that need a code change (not just a bump; `dev_dependents` only ever need a bump), or the change is a `feat`.
 - **Short** (Backlog -> In Progress): every Bug and Task issue, and a Change issue in one repo with no API change. Also every `ci-fix` card and every sub-issue (its spec and plan are the parent's).
 - **System issues** never take the full route: CI failures (`flowscripter-ci-failure` marker, start In Progress), the monthly `flowscripter-security-rescan` issue and other bot proposals (start in Review, as today).
 
