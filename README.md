@@ -59,7 +59,7 @@ It looks a name up in the repo's own typedoc build (`docs/`), then its own rustd
 
 For a name that shouldn't be linked, put `<!-- api-doc-links: ignore Name OtherName -->` anywhere in the file, or `<!-- api-doc-links: ignore-file -->` to skip the file.
 
-Each `check-*-source` action runs `--check` after building the docs and writes the result to the job summary. Its `api-doc-links` input is `off`, `report` (the default: the summary only) or `gate` (fail `pull_request` runs on a missing or stale link; push runs only report). The tests are in `actions/api-doc-links/test_api_doc_links.py` and run in the `test-scripts` check.
+Each `check-*-source` action runs `--check` after building the docs and writes the result to the job summary. Its `api-doc-links` input is `off`, `report` (the summary only) or `gate` (the default: fail `pull_request` runs on a missing or stale link; push runs only report). See [ADR 0007](docs/adr/0007-api-doc-links.md). The tests are in `actions/api-doc-links/test_api_doc_links.py` and run in the `test-scripts` check.
 
 ## Git Hooks
 
