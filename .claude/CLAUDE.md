@@ -31,7 +31,7 @@ Each project type has a corresponding check action, test action, and release wor
 - Lint: `bun lint --max-warnings=0 --no-error-on-unmatched-pattern index.ts src/ tests/` (warnings fail; a missing path is skipped)
 - Format check: `bun fmt --check`
 - Format fix: `bun fmt`
-- Minimum Bun 1.4.6 for `bun fmt` and `bun lint`: the `check-bun-*` actions and the `release` jobs of `release-bun-rust-library` and `release-rust-library` (which run `bun fmt Cargo.toml`) fail with a `Check Bun version` step on an older or canary Bun. While a repo still lists `oxfmt` and `oxlint` as dev dependencies, `bun fmt` and `bun lint` hand off to them (Change 0001, `docs/changes/0001-bun-fmt-lint/`).
+- `setup-bun` installs `latest`, which is assumed to have `bun fmt` and `bun lint` (Bun 1.5.0 at the time of change 0001); there is no version check step. While a repo still lists `oxfmt` and `oxlint` as dev dependencies, `bun fmt` and `bun lint` hand off to them (Change 0001, `docs/changes/0001-bun-fmt-lint/`).
 - Tests: `bun test`
 - Coverage: `bun test --coverage --coverage-reporter=lcov` (Bun writes the lcov to `coverage/lcov.info`)
 - Docs: `bunx typedoc --readme none index.ts`
