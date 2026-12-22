@@ -29,6 +29,7 @@ Each project type has a corresponding check action, test action, and release wor
 
 **TypeScript/Bun:**
 - Lint: `bun lint --max-warnings=0 --no-error-on-unmatched-pattern index.ts src/ tests/` (warnings fail; a missing path is skipped)
+- Type check: `bun check --no-pretty --no-script` in the shared check actions, after Build (so generated files such as wasm-pack's `pkg/` exist) and before Lint; it covers `tests/` too, which `tsc` in `bun run build` does not (#219)
 - Format check: `bun fmt --check`
 - Format fix: `bun fmt`
 - `setup-bun` installs `latest`, which is assumed to have `bun fmt` and `bun lint` (Bun 1.5.0 at the time of change 0001); there is no version check step. While a repo still lists `oxfmt` and `oxlint` as dev dependencies, `bun fmt` and `bun lint` hand off to them (Change 0001, `docs/changes/0001-bun-fmt-lint/`).
