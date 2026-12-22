@@ -47,6 +47,11 @@ on:
         required: false
         type: boolean
         default: false
+      trim:
+        description: "Build with `--trim` (experimental in Bun 1.5): remove the Bun and Node.js APIs the code never calls from the executable, which makes it smaller. Works with or without `aot`. Disabled by default"
+        required: false
+        type: boolean
+        default: false
 jobs:
   changes:
     runs-on: ubuntu-latest
@@ -106,3 +111,4 @@ jobs:
           autoload-package-json: ${{ inputs.autoload-package-json }}
           aot: ${{ inputs.aot }}
           aot-allow-code-from-disk: ${{ inputs.aot-allow-code-from-disk }}
+          trim: ${{ inputs.trim }}

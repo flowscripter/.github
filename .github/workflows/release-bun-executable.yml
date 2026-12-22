@@ -35,6 +35,11 @@ on:
         required: false
         type: boolean
         default: false
+      trim:
+        description: "Build with `--trim` (experimental in Bun 1.5): remove the Bun and Node.js APIs the code never calls from the executable, which makes it smaller. Works with or without `aot`. Disabled by default"
+        required: false
+        type: boolean
+        default: false
     secrets:
       PUSH_TO_MAIN_TOKEN:
         required: true
@@ -101,6 +106,7 @@ jobs:
           autoload-package-json: ${{ inputs.autoload-package-json }}
           aot: ${{ inputs.aot }}
           aot-allow-code-from-disk: ${{ inputs.aot-allow-code-from-disk }}
+          trim: ${{ inputs.trim }}
   release:
     runs-on: ubuntu-latest
     needs:
@@ -214,7 +220,7 @@ jobs:
       - name: Compile Linux
         run: |
           bun ci
-          bun build index.ts --compile ${{ inputs.minify && '--minify-whitespace --minify-syntax' || '' }} ${{ inputs.sourcemap && '--sourcemap' || '' }} ${{ (inputs.bytecode && !inputs.aot) && '--bytecode --format=esm' || '' }} ${{ inputs.aot && '--aot' || '' }} ${{ (inputs.aot && inputs.aot-allow-code-from-disk) && '--aot-allow-code-from-disk' || '' }} ${{ inputs.autoload-package-json && '--compile-autoload-package-json' || '' }} --outfile ${{ inputs.executable-name }}
+          bun build index.ts --compile ${{ inputs.minify && '--minify-whitespace --minify-syntax' || '' }} ${{ inputs.sourcemap && '--sourcemap' || '' }} ${{ (inputs.bytecode && !inputs.aot) && '--bytecode --format=esm' || '' }} ${{ inputs.aot && '--aot' || '' }} ${{ (inputs.aot && inputs.aot-allow-code-from-disk) && '--aot-allow-code-from-disk' || '' }} ${{ inputs.trim && '--trim' || '' }} ${{ inputs.autoload-package-json && '--compile-autoload-package-json' || '' }} --outfile ${{ inputs.executable-name }}
           zip -j ${{ inputs.executable-name }}_Linux_x64.zip ${{ inputs.executable-name }}
           sha256sum ${{ inputs.executable-name }}_Linux_x64.zip | awk '{ print $1 }' > ${{ inputs.executable-name }}_Linux_x64.sha256
         shell: bash
@@ -245,7 +251,7 @@ jobs:
       - name: Compile Linux
         run: |
           bun ci
-          bun build index.ts --compile ${{ inputs.minify && '--minify-whitespace --minify-syntax' || '' }} ${{ inputs.sourcemap && '--sourcemap' || '' }} ${{ (inputs.bytecode && !inputs.aot) && '--bytecode --format=esm' || '' }} ${{ inputs.aot && '--aot' || '' }} ${{ (inputs.aot && inputs.aot-allow-code-from-disk) && '--aot-allow-code-from-disk' || '' }} ${{ inputs.autoload-package-json && '--compile-autoload-package-json' || '' }} --outfile ${{ inputs.executable-name }}
+          bun build index.ts --compile ${{ inputs.minify && '--minify-whitespace --minify-syntax' || '' }} ${{ inputs.sourcemap && '--sourcemap' || '' }} ${{ (inputs.bytecode && !inputs.aot) && '--bytecode --format=esm' || '' }} ${{ inputs.aot && '--aot' || '' }} ${{ (inputs.aot && inputs.aot-allow-code-from-disk) && '--aot-allow-code-from-disk' || '' }} ${{ inputs.trim && '--trim' || '' }} ${{ inputs.autoload-package-json && '--compile-autoload-package-json' || '' }} --outfile ${{ inputs.executable-name }}
           zip -j ${{ inputs.executable-name }}_Linux_arm64.zip ${{ inputs.executable-name }}
           sha256sum ${{ inputs.executable-name }}_Linux_arm64.zip | awk '{ print $1 }' > ${{ inputs.executable-name }}_Linux_arm64.sha256
         shell: bash
@@ -277,7 +283,7 @@ jobs:
       - name: Compile Windows
         run: |
           bun ci
-          bun build index.ts --compile ${{ inputs.minify && '--minify-whitespace --minify-syntax' || '' }} ${{ inputs.sourcemap && '--sourcemap' || '' }} ${{ (inputs.bytecode && !inputs.aot) && '--bytecode --format=esm' || '' }} ${{ inputs.aot && '--aot' || '' }} ${{ (inputs.aot && inputs.aot-allow-code-from-disk) && '--aot-allow-code-from-disk' || '' }} ${{ inputs.autoload-package-json && '--compile-autoload-package-json' || '' }} --outfile ${{ inputs.executable-name }}
+          bun build index.ts --compile ${{ inputs.minify && '--minify-whitespace --minify-syntax' || '' }} ${{ inputs.sourcemap && '--sourcemap' || '' }} ${{ (inputs.bytecode && !inputs.aot) && '--bytecode --format=esm' || '' }} ${{ inputs.aot && '--aot' || '' }} ${{ (inputs.aot && inputs.aot-allow-code-from-disk) && '--aot-allow-code-from-disk' || '' }} ${{ inputs.trim && '--trim' || '' }} ${{ inputs.autoload-package-json && '--compile-autoload-package-json' || '' }} --outfile ${{ inputs.executable-name }}
         shell: bash
       - name: Azure login
         if: vars.AZURE_CLIENT_ID != '' && vars.AZURE_SIGNING_ACCOUNT != ''
@@ -347,7 +353,7 @@ jobs:
       - name: Compile Windows
         run: |
           bun ci
-          bun build index.ts --compile ${{ inputs.minify && '--minify-whitespace --minify-syntax' || '' }} ${{ inputs.sourcemap && '--sourcemap' || '' }} ${{ (inputs.bytecode && !inputs.aot) && '--bytecode --format=esm' || '' }} ${{ inputs.aot && '--aot' || '' }} ${{ (inputs.aot && inputs.aot-allow-code-from-disk) && '--aot-allow-code-from-disk' || '' }} ${{ inputs.autoload-package-json && '--compile-autoload-package-json' || '' }} --outfile ${{ inputs.executable-name }}
+          bun build index.ts --compile ${{ inputs.minify && '--minify-whitespace --minify-syntax' || '' }} ${{ inputs.sourcemap && '--sourcemap' || '' }} ${{ (inputs.bytecode && !inputs.aot) && '--bytecode --format=esm' || '' }} ${{ inputs.aot && '--aot' || '' }} ${{ (inputs.aot && inputs.aot-allow-code-from-disk) && '--aot-allow-code-from-disk' || '' }} ${{ inputs.trim && '--trim' || '' }} ${{ inputs.autoload-package-json && '--compile-autoload-package-json' || '' }} --outfile ${{ inputs.executable-name }}
         shell: bash
       - name: Upload Windows arm64 executable
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -438,7 +444,7 @@ jobs:
       - name: Compile MacOS
         run: |
           bun ci
-          bun build index.ts --compile ${{ inputs.minify && '--minify-whitespace --minify-syntax' || '' }} ${{ inputs.sourcemap && '--sourcemap' || '' }} ${{ (inputs.bytecode && !inputs.aot) && '--bytecode --format=esm' || '' }} ${{ inputs.aot && '--aot' || '' }} ${{ (inputs.aot && inputs.aot-allow-code-from-disk) && '--aot-allow-code-from-disk' || '' }} ${{ inputs.autoload-package-json && '--compile-autoload-package-json' || '' }} --outfile ${{ inputs.executable-name }}
+          bun build index.ts --compile ${{ inputs.minify && '--minify-whitespace --minify-syntax' || '' }} ${{ inputs.sourcemap && '--sourcemap' || '' }} ${{ (inputs.bytecode && !inputs.aot) && '--bytecode --format=esm' || '' }} ${{ inputs.aot && '--aot' || '' }} ${{ (inputs.aot && inputs.aot-allow-code-from-disk) && '--aot-allow-code-from-disk' || '' }} ${{ inputs.trim && '--trim' || '' }} ${{ inputs.autoload-package-json && '--compile-autoload-package-json' || '' }} --outfile ${{ inputs.executable-name }}
         shell: bash
       # - name: Install App Store Connect API Key
       #   run: |
