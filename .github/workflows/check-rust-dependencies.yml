@@ -60,7 +60,7 @@ jobs:
           commit-message: ${{ steps.title.outputs.title }}
           title: ${{ steps.title.outputs.title }}
           body: ${{ steps.title.outputs.title }}
-          branch: update-dependencies
+          branch: update-rust-dependencies
           assignees: vectronic
       - name: Enable Pull Request Automerge
         if: steps.create-pr.outputs.pull-request-operation == 'created'
