@@ -89,6 +89,62 @@ class HookTest(unittest.TestCase):
 
 
 class PreCommitTest(HookTest):
+    def setUp(self):
+        super().setUp()
+        self.log = os.path.join(self.tmp, "calls")
+        self.stub("bun", f'echo "bun $*" >> {self.log}; case "$*" in *"$FAIL"*) exit 1;; esac')
+        self.env["FAIL"] = "nothing-fails"
+
+    def calls(self):
+        if not os.path.exists(self.log):
+            return []
+        with open(self.log) as fh:
+            return fh.read().splitlines()
+
+    def test_bun_fmt_and_lint_on_staged_sources(self):
+        self.commit(**{"bun.lock": "{}"})
+        for path in ("index.ts", "src/a.ts", "tests/a.test.ts", "README.md", "scripts/x.ts", "src/b.json"):
+            self.write(path, "x\n")
+        self.assertPasses("pre-commit")
+        self.assertEqual(self.calls(), ["bun fmt --staged",
+                                        "bun lint --max-warnings=0 index.ts src/a.ts tests/a.test.ts"])
+
+    def test_bun_lint_skipped_without_staged_sources(self):
+        self.commit(**{"bun.lock": "{}"})
+        self.write("README.md", "# x\n")
+        self.assertPasses("pre-commit")
+        self.assertEqual(self.calls(), ["bun fmt --staged"])
+
+    def test_bun_fmt_failure(self):
+        self.commit(**{"bun.lock": "{}"})
+        self.write("src/a.ts", "x\n")
+        self.env["FAIL"] = "fmt"
+        self.assertFails("pre-commit", "bun fmt --staged failed")
+        self.assertEqual(self.calls(), ["bun fmt --staged"])
+
+    def test_bun_lint_failure(self):
+        self.commit(**{"bun.lock": "{}"})
+        self.write("src/a.ts", "x\n")
+        self.env["FAIL"] = "lint"
+        self.assertFails("pre-commit", "bun lint --max-warnings=0 failed")
+
+    def test_bun_missing(self):
+        self.commit(**{"bun.lock": "{}"})
+        os.remove(os.path.join(self.bin, "bun"))
+        self.write("src/a.ts", "x\n")
+        self.assertFails("pre-commit", "bun: not found")
+
+    def test_bun_skipped_without_bun_lock(self):
+        self.write("src/a.ts", "x\n")
+        self.assertPasses("pre-commit")
+        self.assertEqual(self.calls(), [])
+
+    def test_bun_deleted_source_not_linted(self):
+        self.commit(**{"bun.lock": "{}", "src__a.ts": "x\n"})
+        self.git("rm", "-q", "src/a.ts")
+        self.assertPasses("pre-commit")
+        self.assertEqual(self.calls(), ["bun fmt --staged"])
+
     def test_non_flowscripter_repo_is_skipped(self):
         self.git("remote", "set-url", "origin", "https://github.com/someone/else.git")
         self.write(".env", "X=1")

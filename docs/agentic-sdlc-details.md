@@ -120,6 +120,7 @@ Per-repo specs, plans and ADRs live in `design/`, because `docs/` is the gitigno
 - GitHub writes aimed at other owners, including `gh pr create` without `-R` in the winget fork, which would target `microsoft/winget-pkgs`
 - GraphQL mutations not on an allowlist
 - posts that break the posting rules: a PR body with `Fixes`, `Closes` or `Resolves` and an issue reference, a body or comment that doesn't end with the agent marker, AI attribution lines, and a PR title that isn't a conventional commit
+- `git commit` in a bun repo (`bun.lock` at the top level) when `bun fmt --check` or `bun lint --max-warnings=0 --no-error-on-unmatched-pattern index.ts src/ tests/` fails on the working tree, when either takes more than 4 seconds, or when `bun` isn't on `PATH`. `--no-verify` doesn't skip it.
 
 `sweep.py move` likewise refuses to move a card to Review or Verification until the bot's newest comment on the issue has a `**For Nick:**` line.
 
@@ -147,7 +148,7 @@ There is no scheduled review: run it when the loop seems slow or an issue keeps 
 
 ## Guard Hook
 
-`scripts/hooks/guard-gh.py` is a Claude Code `PreToolUse` hook for sessions that act as `vectronic-claude`. It blocks PR merges (except enabling auto-merge), PR approvals, pushes to `main`, `master` or `v1`, pushes over SSH, GitHub writes outside the flowscripter org, and posts that break the posting rules in `rules.md`. Install a copy, register it in `~/.claude/settings.json` with `"onFailure": "block"`, and run its tests:
+`scripts/hooks/guard-gh.py` is a Claude Code `PreToolUse` hook for sessions that act as `vectronic-claude`. It blocks PR merges (except enabling auto-merge), PR approvals, pushes to `main`, `master` or `v1`, pushes over SSH, GitHub writes outside the flowscripter org, posts that break the posting rules in `rules.md`, and commits in a bun repo that aren't formatted or linted. Install a copy, register it in `~/.claude/settings.json` with `"onFailure": "block"`, and run its tests:
 
 ```bash
 cp scripts/hooks/guard-gh.py ~/.claude/hooks/guard-gh.py
