@@ -72,7 +72,8 @@ Each `check-*-source` action runs `--check` after building the docs and writes t
 3. In a repo with `bun.lock`, a `package.json` dependency change is staged with `bun.lock`.
 4. Staged `.github/workflows/*.yml` files pass `actionlint` (a warning if it isn't installed). When the committer is `vectronic-claude`, it warns that the machine token can't push workflow changes.
 5. New files under `design/` are `design/changes/NNNN-slug/spec.md` or `plan.md`, or `design/adr/NNNN-slug.md`, and no two changes or ADRs share a number.
-6. When `README.md`, `package.json` or `Cargo.toml` is staged: `##` and lower headings are Title Case (code spans excepted), and in a repo with a manifest the blockquote equals its `description` and the [badge block](docs/repository-layout.md#badge-block) is present.
+6. In a repo with `bun.lock`: `bun fmt --staged` formats the staged files and stages them again, then `bun lint --max-warnings=0` runs on the staged `index.ts`, `src/` and `tests/` sources (warnings fail). `bun` must be on `PATH`.
+7. When `README.md`, `package.json` or `Cargo.toml` is staged: `##` and lower headings are Title Case (code spans excepted), and in a repo with a manifest the blockquote equals its `description` and the [badge block](docs/repository-layout.md#badge-block) is present.
 
 `commit-msg` checks that the header is a conventional commit with the types `lint-pr-message` accepts (`fixup!`, merge and revert messages pass) and that there is no AI attribution.
 
@@ -87,7 +88,7 @@ for h in pre-commit commit-msg pre-push; do
 done
 ```
 
-This replaces any earlier global `pre-push` hook. Format and lint checks are not part of these hooks yet. The tests are in `scripts/git-hooks/test_hooks.py` and run in the `test-scripts` check.
+This replaces any earlier global `pre-push` hook. The tests are in `scripts/git-hooks/test_hooks.py` and run in the `test-scripts` check.
 
 ## Repository Structure
 
