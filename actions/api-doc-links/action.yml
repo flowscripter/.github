@@ -4,7 +4,7 @@ inputs:
   mode:
     description: 'off (skip), report (summary only, never fails) or gate (fail on missing or stale links, on pull_request runs only)'
     required: false
-    default: 'report'
+    default: 'gate'
   typedoc-dir:
     description: 'typedoc output folder, relative to the repo root'
     required: false

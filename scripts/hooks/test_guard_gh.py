@@ -24,11 +24,12 @@ REWRITE = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "url.https://github.com/
            "GIT_CONFIG_VALUE_0": "git@github.com:"}
 
 
-def run(cmd, cwd, rewrite=False):
+def run(cmd, cwd, rewrite=False, extra_env=None):
     payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": cmd}, "cwd": cwd})
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_CONFIG_")}
     if rewrite:
         env.update(REWRITE)
+    env.update(extra_env or {})
     p = subprocess.run([sys.executable, "-I", HOOK], input=payload, capture_output=True, text=True, env=env)
     return p.returncode, p.stderr.strip()
 
@@ -188,8 +189,60 @@ def main():
         print(f"{'ok  ' if ok else 'FAIL'} {'BLOCK' if blocked else 'allow'} {cmd}" + (f"  [{err}]" if blocked and not ok else ""))
         if code not in (0, 2):
             print("     unexpected exit", code, err)
-    print(f"\n{len(cases) - failures}/{len(cases)} passed")
+    failures += commit_cases(root, fs)
+    print(f"\n{len(cases) + len(COMMIT_CASES) - failures}/{len(cases) + len(COMMIT_CASES)} passed")
     return 1 if failures else 0
+
+
+# (where, command, FAIL value for the stub bun, expect_blocked, text the block reason must contain)
+COMMIT_CASES = [
+    ("plain", "git commit -m 'fix: x'", "fmt", False, ""),
+    ("bun", "git commit -m 'fix: x'", "nothing", False, ""),
+    ("bun", "git commit -m 'fix: x'", "fmt", True, "`bun fmt --check` failed"),
+    ("bun", "git commit -m 'fix: x'", "lint", True, "`bun lint --max-warnings=0"),
+    ("bun", "git commit --no-verify -m 'fix: x'", "fmt", True, "bun fmt --check"),
+    ("bun", "git commit -n -am 'fix: x'", "lint", True, "bun lint"),
+    ("bun/src", "git commit -m 'fix: x'", "fmt", True, "bun fmt --check"),
+    ("plain", "git -C ../bun commit -m 'fix: x'", "fmt", True, "bun fmt --check"),
+    ("plain", "cd ../bun && git commit -m 'fix: x'", "lint", True, "bun lint"),
+    ("bun", "git commit -m 'fix: x'", "slow", True, "took more than"),
+    ("bun", "git commit -m 'fix: x'", "nobun", True, "bun not found"),
+    ("bun", "git status && git log -1", "fmt", False, ""),
+]
+
+
+def commit_cases(root, fs):
+    """git commit in a repo with bun.lock runs the stub bun's fmt --check and lint, from the repo top."""
+    bun = make_repo(root, "bun", {"origin": "https://github.com/flowscripter/example-lib.git"}, "feat-x")
+    os.makedirs(os.path.join(bun, "src"))
+    open(os.path.join(bun, "bun.lock"), "w").close()
+    plain = os.path.join(root, "plain")
+    os.symlink(fs, plain)
+    stub_dir = os.path.join(root, "stub-bin")
+    os.makedirs(stub_dir)
+    log = os.path.join(root, "bun-calls")
+    with open(os.path.join(stub_dir, "bun"), "w") as f:
+        f.write(f'#!/bin/sh\necho "$PWD bun $*" >> {log}\n'
+                '[ "$FAIL" = slow ] && sleep 6\n'
+                'case "$*" in *"$FAIL"*) echo "src/a.ts needs work"; exit 1;; esac\n')
+    os.chmod(os.path.join(stub_dir, "bun"), 0o755)
+    git_dir = os.path.dirname(subprocess.run(["sh", "-c", "command -v git"], capture_output=True,
+                                             text=True).stdout.strip())
+    failures = 0
+    for where, cmd, fail, expect, reason in COMMIT_CASES:
+        path = stub_dir + os.pathsep if fail != "nobun" else ""
+        code, err = run(cmd, os.path.join(root, where),
+                        extra_env={"FAIL": fail, "PATH": path + git_dir + os.pathsep + "/usr/bin:/bin"})
+        blocked = code == 2
+        ok = blocked == expect and reason in err
+        failures += not ok
+        print(f"{'ok  ' if ok else 'FAIL'} {'BLOCK' if blocked else 'allow'} [{where}, {fail}] {cmd}"
+              + (f"  [{err}]" if not ok else ""))
+    with open(log) as f:
+        calls = f.read().splitlines()
+    top_only = all(c.startswith(bun + " bun ") for c in calls)
+    print(f"{'ok  ' if top_only else 'FAIL'} the stub bun always ran in the repo top level")
+    return failures + (not top_only)
 
 
 if __name__ == "__main__":

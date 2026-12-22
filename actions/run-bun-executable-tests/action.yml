@@ -17,6 +17,18 @@ inputs:
     description: "Build with `--compile-autoload-package-json`, so the executable resolves bare imports of plugins loaded at runtime (for example from an npm plugin store) from their `package.json` and `node_modules`. Without it only packages embedded in the executable resolve. Disabled by default"
     required: false
     default: "false"
+  aot:
+    description: "Build with `--aot` (experimental in Bun 1.5): compile JavaScript and TypeScript to machine code ahead of time instead of bytecode. Overrides `bytecode`, because Bun can't combine the two. Disabled by default"
+    required: false
+    default: "false"
+  aot-allow-code-from-disk:
+    description: "With `aot`: build with `--aot-allow-code-from-disk`, so `import()`, `require()` and `new Worker()` can load code that isn't in the executable (for example plugins from an npm plugin store). Makes the executable larger and slower. Disabled by default"
+    required: false
+    default: "false"
+  trim:
+    description: "Build with `--trim` (experimental in Bun 1.5): remove the Bun and Node.js APIs the code never calls from the executable, which makes it smaller. Works with or without `aot`. Disabled by default"
+    required: false
+    default: "false"
 runs:
   using: "composite"
   steps:
@@ -33,7 +45,7 @@ runs:
     - name: Behave Tests
       run: |
         bun ci
-        bun build index.ts --compile ${{ inputs.minify == 'true' && '--minify-whitespace --minify-syntax' || '' }} ${{ inputs.sourcemap == 'true' && '--sourcemap' || '' }} ${{ inputs.bytecode == 'true' && '--bytecode --format=esm' || '' }} ${{ inputs.autoload-package-json == 'true' && '--compile-autoload-package-json' || '' }} --outfile functional_tests/executable
+        bun build index.ts --compile ${{ inputs.minify == 'true' && '--minify-whitespace --minify-syntax' || '' }} ${{ inputs.sourcemap == 'true' && '--sourcemap' || '' }} ${{ (inputs.bytecode == 'true' && inputs.aot != 'true') && '--bytecode --format=esm' || '' }} ${{ inputs.aot == 'true' && '--aot' || '' }} ${{ (inputs.aot == 'true' && inputs.aot-allow-code-from-disk == 'true') && '--aot-allow-code-from-disk' || '' }} ${{ inputs.trim == 'true' && '--trim' || '' }} ${{ inputs.autoload-package-json == 'true' && '--compile-autoload-package-json' || '' }} --outfile functional_tests/executable
         cd functional_tests 
         pip3 install -r pip-requirements.txt
         export EXECUTABLE=./executable

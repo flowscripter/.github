@@ -47,6 +47,7 @@ BADGES = [
     r"\[!\[license\]\(https://raw\.githubusercontent\.com/flowscripter/{repo}/badges/license\.svg\)\]"
     r"\(https://github\.com/flowscripter/{repo}/blob/main/LICENSE\)",
 ]
+LINTED = (".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs")
 DEP_KEYS = ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies", "overrides")
 
 
@@ -213,10 +214,30 @@ def check_readme(files, repo):
     return errors
 
 
+def lint_targets(files):
+    return [f for f in files if (f == "index.ts" or f.startswith(("src/", "tests/"))) and f.endswith(LINTED)]
+
+
+def check_bun(top):
+    """Formats the staged files and lints the staged sources under index.ts, src/ and tests/ (bun repos only)."""
+    if not os.path.exists(os.path.join(top, "bun.lock")):
+        return []
+    if not shutil.which("bun"):
+        return ["bun: not found; bun fmt and bun lint must run before every commit in a bun repo"]
+    if subprocess.run(["bun", "fmt", "--staged"], cwd=top, stdout=sys.stderr).returncode:
+        return ["bun fmt --staged failed"]
+    targets = lint_targets(staged())
+    if targets and subprocess.run(["bun", "lint", "--max-warnings=0", *targets], cwd=top,
+                                  stdout=sys.stderr).returncode:
+        return ["bun lint --max-warnings=0 failed on the staged files (fix them, or run bun lint --fix)"]
+    return []
+
+
 def pre_commit():
     top = git("rev-parse", "--show-toplevel").strip()
+    errors = check_bun(top)
     files = staged()
-    errors = check_secrets() + check_paths(files) + check_lockfile(top, files)
+    errors += check_secrets() + check_paths(files) + check_lockfile(top, files)
     wf_errors, warnings = check_workflows(files)
     errors += wf_errors + check_design(staged("A")) + check_readme(files, repo_name())
     return errors, warnings

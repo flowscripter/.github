@@ -12,6 +12,8 @@ Blocks (exit 2, reason on stderr, which Claude sees):
   5. posts that break the posting rules in .claude/skills/flowscripter-sweep/rules.md:
      `gh pr create|edit|comment`, `gh issue create|comment|edit` and the matching `gh api`
      writes to issues, issue comments, pulls and PR review comments. See check_post().
+  6. `git commit` in a bun repo (bun.lock at the top level) unless `bun fmt --check` and
+     `bun lint --max-warnings=0` pass on the working tree. See check_commit().
 
 Reads are never blocked. Nick's own `! <cmd>` lines don't go through hooks.
 """
@@ -20,6 +22,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 
@@ -28,6 +31,10 @@ PROJECT_ID = "PVT_kwDOAmWn-s4BlVVW"
 PROTECTED = {"main", "master", "v1"}
 SEPARATORS = {";", "&&", "||", "|", "&", "\n", "(", ")", "|&"}
 PREFIXES = {"rtk", "env", "command", "nohup", "time", "exec"}
+COMMIT_CHECKS = (["bun", "fmt", "--check"],
+                 ["bun", "lint", "--max-warnings=0", "--no-error-on-unmatched-pattern", "index.ts", "src/", "tests/"])
+# Each check gets this long; both together stay under the hook's own 10 s timeout in settings.json.
+COMMIT_CHECK_TIMEOUT = 4
 SHELLS = {"bash", "sh", "zsh"}
 
 GH_WRITES = {
@@ -157,6 +164,26 @@ def opt(argv, *names):
     return None
 
 
+def check_commit(cwd):
+    """In a bun repo (bun.lock at the top level), the working tree must pass bun fmt and bun lint.
+    Runs whatever the commit's flags, so --no-verify doesn't skip it."""
+    top = run_git(cwd, "rev-parse", "--show-toplevel")
+    if not top or not os.path.exists(os.path.join(top, "bun.lock")):
+        return
+    if not shutil.which("bun"):
+        raise Blocked("git commit in a bun repo: bun not found; bun fmt and bun lint must pass before every commit")
+    for cmd in COMMIT_CHECKS:
+        try:
+            r = subprocess.run(cmd, cwd=top, capture_output=True, text=True, timeout=COMMIT_CHECK_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            raise Blocked(f"git commit in a bun repo: `{' '.join(cmd)}` took more than {COMMIT_CHECK_TIMEOUT}s; "
+                          "run it yourself, fix what it reports, then commit")
+        if r.returncode:
+            tail = "\n".join((r.stdout + r.stderr).strip().splitlines()[-15:])
+            raise Blocked(f"git commit in a bun repo: `{' '.join(cmd)}` failed; run `bun fmt` and "
+                          f"`bun lint --fix`, fix the rest, then commit\n{tail}")
+
+
 def check_git(argv, cwd):
     i = 1
     while i < len(argv) and argv[i].startswith("-"):
@@ -167,6 +194,8 @@ def check_git(argv, cwd):
             i += 2
         else:
             i += 1
+    if i < len(argv) and argv[i] == "commit":
+        return check_commit(cwd)
     if i >= len(argv) or argv[i] != "push":
         return
     args = argv[i + 1:]

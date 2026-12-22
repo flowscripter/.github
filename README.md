@@ -59,7 +59,7 @@ It looks a name up in the repo's own typedoc build (`docs/`), then its own rustd
 
 For a name that shouldn't be linked, put `<!-- api-doc-links: ignore Name OtherName -->` anywhere in the file, or `<!-- api-doc-links: ignore-file -->` to skip the file.
 
-Each `check-*-source` action runs `--check` after building the docs and writes the result to the job summary. Its `api-doc-links` input is `off`, `report` (the default: the summary only) or `gate` (fail `pull_request` runs on a missing or stale link; push runs only report). The tests are in `actions/api-doc-links/test_api_doc_links.py` and run in the `test-scripts` check.
+Each `check-*-source` action runs `--check` after building the docs and writes the result to the job summary. Its `api-doc-links` input is `off`, `report` (the summary only) or `gate` (the default: fail `pull_request` runs on a missing or stale link; push runs only report). See [ADR 0007](docs/adr/0007-api-doc-links.md). The tests are in `actions/api-doc-links/test_api_doc_links.py` and run in the `test-scripts` check.
 
 ## Git Hooks
 
@@ -72,7 +72,8 @@ Each `check-*-source` action runs `--check` after building the docs and writes t
 3. In a repo with `bun.lock`, a `package.json` dependency change is staged with `bun.lock`.
 4. Staged `.github/workflows/*.yml` files pass `actionlint` (a warning if it isn't installed). When the committer is `vectronic-claude`, it warns that the machine token can't push workflow changes.
 5. New files under `design/` are `design/changes/NNNN-slug/spec.md` or `plan.md`, or `design/adr/NNNN-slug.md`, and no two changes or ADRs share a number.
-6. When `README.md`, `package.json` or `Cargo.toml` is staged: `##` and lower headings are Title Case (code spans excepted), and in a repo with a manifest the blockquote equals its `description` and the [badge block](docs/repository-layout.md#badge-block) is present.
+6. In a repo with `bun.lock`: `bun fmt --staged` formats the staged files and stages them again, then `bun lint --max-warnings=0` runs on the staged `index.ts`, `src/` and `tests/` sources (warnings fail). `bun` must be on `PATH`.
+7. When `README.md`, `package.json` or `Cargo.toml` is staged: `##` and lower headings are Title Case (code spans excepted), and in a repo with a manifest the blockquote equals its `description` and the [badge block](docs/repository-layout.md#badge-block) is present.
 
 `commit-msg` checks that the header is a conventional commit with the types `lint-pr-message` accepts (`fixup!`, merge and revert messages pass) and that there is no AI attribution.
 
@@ -87,7 +88,7 @@ for h in pre-commit commit-msg pre-push; do
 done
 ```
 
-This replaces any earlier global `pre-push` hook. Format and lint checks are not part of these hooks yet. The tests are in `scripts/git-hooks/test_hooks.py` and run in the `test-scripts` check.
+This replaces any earlier global `pre-push` hook. The tests are in `scripts/git-hooks/test_hooks.py` and run in the `test-scripts` check.
 
 ## Repository Structure
 
@@ -97,4 +98,4 @@ This replaces any earlier global `pre-push` hook. Format and lint checks are not
 * [docs/](docs/): the org docs linked above, the org ADRs (`adr/`) and the specs and plans for cross-cutting changes (`changes/`).
 * [scripts/](scripts/): repo settings audit and apply, the sweep CLI, the repo graph generator, the security scan tooling, their tests, the agent hooks (`hooks/`) and the git hooks (`git-hooks/`).
 * [security/](security/): `scan-ledger.json`, the record of each repo's last deep security scan.
-* [repos.yaml](repos.yaml): lists every repo, the packages it publishes, its dependencies on other flowscripter repos, and the release order.
+* [repos.yaml](repos.yaml): lists every repo, the packages it publishes, its runtime dependencies (`depends_on`) and dev-only dependencies (`dev_depends_on`) on other flowscripter repos, and the release order.
