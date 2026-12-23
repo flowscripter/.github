@@ -17,7 +17,7 @@ repos:
     dev_dependents: []
   "cli":
     packages: ["@flowscripter/cli"]
-    depends_on: ["dynamic-cli-framework", "plugin-api", "runtime"]
+    depends_on: ["dynamic-cli-framework", "dynamic-cli-framework-api", "plugin-api", "runtime"]
     dev_depends_on: []
     dependents: []
     dev_dependents: []
@@ -37,14 +37,14 @@ repos:
     packages: ["@flowscripter/dynamic-cli-framework-api"]
     depends_on: []
     dev_depends_on: ["dynamic-plugin-framework"]
-    dependents: ["dynamic-cli-framework", "example-cli", "example-cli-plugin", "flowscripter-io-cli", "io-plugin-mediainfo-native", "plugin-api"]
+    dependents: ["cli", "dynamic-cli-framework", "example-cli", "example-cli-plugin", "flowscripter-io-cli", "io-plugin-mediainfo-native", "plugin-api"]
     dev_dependents: []
   "dynamic-plugin-framework":
     packages: ["@flowscripter/dynamic-plugin-framework"]
     depends_on: []
     dev_depends_on: []
     dependents: ["dynamic-cli-framework", "example-cli", "example-host-application", "example-host-webapp", "example-plugin", "flowscripter-io-cli", "io-plugin-filesystem", "io-plugin-filesystem-native", "io-plugin-http", "io-plugin-s3", "pluggable-io-framework", "plugin-api", "runtime"]
-    dev_dependents: ["dynamic-cli-framework-api"]
+    dev_dependents: ["dynamic-cli-framework-api", "io-gateway-http"]
   "example-cli":
     packages: ["@flowscripter/example-cli"]
     depends_on: ["dynamic-cli-framework", "dynamic-cli-framework-api", "dynamic-plugin-framework"]
@@ -108,7 +108,7 @@ repos:
   "io-gateway-http":
     packages: ["@flowscripter/io-gateway-http"]
     depends_on: ["pluggable-io-framework", "pluggable-io-framework-api"]
-    dev_depends_on: ["io-plugin-filesystem", "io-plugin-filesystem-native", "io-plugin-http", "io-plugin-s3"]
+    dev_depends_on: ["dynamic-plugin-framework", "io-plugin-filesystem", "io-plugin-filesystem-native", "io-plugin-http", "io-plugin-s3"]
     dependents: []
     dev_dependents: []
   "io-plugin-exiftool":
