@@ -58,6 +58,14 @@ class Summarize(unittest.TestCase):
         self.assertFalse(f["nick_last_word"])
         self.assertEqual(f["nick_review"]["state"], "APPROVED")
 
+    def test_last_nick_excerpt_is_first_line_of_newest_comment(self):
+        f = sweep.summarize([dict(c("vectronic", "2026-11-01T00:00:00Z"), kind="review", state="APPROVED"),
+                             c("vectronic-claude", "2026-11-02T00:00:00Z"),
+                             c("vectronic", "2026-11-03T00:00:00Z", "\n  commit it  \nmore")])
+        self.assertTrue(f["nick_last_word"])
+        self.assertEqual(f["last_nick_excerpt"], "commit it")
+        self.assertEqual(sweep.excerpt("x" * 300), "x" * 197 + "...")
+
     def test_changes_requested_is_last_word(self):
         f = sweep.summarize([c("vectronic-claude", "2026-11-01T00:00:00Z"),
                              dict(c("vectronic", "2026-11-02T00:00:00Z", "rename this"), kind="review", state="CHANGES_REQUESTED")])

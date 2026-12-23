@@ -133,6 +133,12 @@ def redact_title(item):
     return dict(item, title=None, title_length=len(item.get("title") or ""), untrusted=True)
 
 
+def excerpt(body, limit=200):
+    """First non-blank line of a comment, cut to limit characters."""
+    line = next((ln.strip() for ln in (body or "").splitlines() if ln.strip()), "")
+    return line if len(line) <= limit else line[:limit - 3] + "..."
+
+
 def summarize(comments):
     """comments: issue and PR comments and reviews, each {author, at, body}. Returns the trust facts the transitions use."""
     ours = [c for c in comments if is_ours(c)]
@@ -159,6 +165,7 @@ def summarize(comments):
         "last_ours": last_ours or None,
         "last_nick": last_nick or None,
         "last_nick_url": newest_nick.get("url") if newest_nick else None,
+        "last_nick_excerpt": excerpt(newest_nick.get("body")) if newest_nick else None,
         "nick_last_word": bool(last_nick) and last_nick > last_ours,
         "commands": commands,
         "latest_command": commands[-1]["command"] if commands else None,
@@ -748,7 +755,7 @@ def cached_thread(issue, cache, stats):
     """cmd_thread for issue, reused from cache while thread_key(issue) is unchanged and the entry is fresh."""
     name, key = "%s#%s" % (issue["repo"], issue["number"]), thread_key(issue)
     entry = cache.setdefault("threads", {}).get(name)
-    if entry and entry.get("key") == key and fresh(entry):
+    if entry and entry.get("key") == key and fresh(entry) and "last_nick_excerpt" in entry["thread"]["facts"]:
         stats["cached"] += 1
         return entry["thread"]
     t = cmd_thread(issue["repo"], issue["number"], issue)
@@ -788,7 +795,10 @@ def cmd_transitions():
                 moved[k] = mv
             moves.append(dict(mv, issue="%s#%s" % k, url=issue["url"], **{"from": card["status"] if card else None},
                               item_id=card["item_id"] if card else None,
-                              untrusted_authors=t["facts"]["untrusted_authors"]))
+                              untrusted_authors=t["facts"]["untrusted_authors"],
+                              **({"last_nick_url": t["facts"]["last_nick_url"],
+                                  "last_nick_excerpt": t["facts"].get("last_nick_excerpt")}
+                                 if t["facts"]["nick_last_word"] else {})))
     cache["threads"] = {n: e for n, e in cache.get("threads", {}).items() if n in keep}
     save_cache(cache)
     after = {**s["cards"], **{k: {"status": mv["to"]} for k, mv in moved.items()}}
