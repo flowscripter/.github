@@ -43,6 +43,19 @@ jobs:
 
 Each release writes the version, coverage, license and (for Pages types) docs badges to the repo's orphan `badges` branch, served from `https://raw.githubusercontent.com/flowscripter/<repo>/badges/<name>.svg`. The badge block every README copies is in [Repository Layout](docs/repository-layout.md#badge-block). The design is in [ADR 0004](docs/adr/0004-in-house-coverage.md).
 
+## Crates.io Publishing
+
+`release-rust-library` and `release-bun-rust-library` publish crates with [trusted publishing](https://crates.io/docs/trusted-publishing). No crates.io token is stored: `rust-lang/crates-io-auth-action` exchanges the job's GitHub OIDC token for a short-lived crates.io token, which it revokes when the job ends. The caller workflow must grant `id-token: write`.
+
+Each published crate needs a GitHub trusted publisher in its crates.io settings:
+
+- Repository owner: `flowscripter`
+- Repository name: the crate's repo
+- Workflow filename: the caller's workflow file in that repo, `release-rust-library.yml` or `release-bun-rust-library.yml`. crates.io matches the top-level workflow (the `workflow_ref` claim), not the reusable workflow in `.github`.
+- Environment: empty
+
+A release run fails at the authentication step until the crate has a trusted publisher.
+
 ## API Doc Links
 
 In the repos with hosted API docs, an exported symbol name in `README.md` or `README/*.md` prose, written as inline code (`` `NpmjsPluginRepository` ``), is a link to the symbol's page: typedoc on `https://flowscripter.github.io/<repo>/`, or for a crate on docs.rs. A symbol from another flowscripter repo links to that repo's docs. The links are committed, with absolute URLs, so they work on GitHub, on npmjs.com and offline.
