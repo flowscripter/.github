@@ -54,6 +54,7 @@ Each project type has a corresponding check action, test action, and release wor
 
 - **Bun executable:** Linux x64/arm64 (zip+sha256), Windows x64/arm64 (signed zip+sha256), macOS aarch64 (signed+notarized zip+sha256). Also updates Homebrew tap and Winget package.
 - **Bun + Rust FFI library:** Linux x64/arm64 (.so), Windows x64/arm64 (signed .dll), macOS (.dylib, signed+notarized). The prepare step sets `package.json`'s `version` to the release version and `ffiLibBaseUri` to the release download URL, then re-runs `bun run build` (when the repo has a build script), because a bundle inlines `package.json` and would otherwise carry the previous release's version and URL (`@semantic-release/npm` bumps `version` only after the prepare step). The other Bun release workflows build before semantic-release runs, so a bundle there would also inline the previous version; no repo using them bundles `package.json` today.
+- **Provenance:** both workflows above create the release as a draft (`draftRelease: true` in `.releaserc`), and each platform job attests its binary assets with `actions/attest` and uploads the asset, its checksum and `<asset>.sigstore.json` (the attestation bundle) with `gh release upload --clobber`. `publish-release` publishes the draft after every platform job; Homebrew and Winget updates need it. Callers must grant `attestations: write`. Immutable releases are on for every repo (`repo-settings.py`), so published assets can't change. ADR 0009.
 
 ## Executable Functional Tests
 
