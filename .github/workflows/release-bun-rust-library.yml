@@ -114,6 +114,7 @@ jobs:
             - - "@semantic-release/github"
               - successComment: false
                 failComment: false
+                draftRelease: true
             - - "@semantic-release/npm"
             - - "@semantic-release/git"
               - assets:
@@ -230,6 +231,8 @@ jobs:
     if: needs.release.outputs.tag != ''
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - name: Checkout source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -251,13 +254,25 @@ jobs:
           sha() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi; }
           for f in *.x64.so; do sha "$f" > "$f.shasum"; done
         shell: bash
-      - name: Release Linux
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3
+      - name: Attest Linux
+        id: attest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
-          tag_name: ${{ needs.release.outputs.tag }}
-          files: |
-            target/release/*.x64.so
-            target/release/*.x64.so.shasum
+          subject-path: target/release/*.x64.so
+      - name: Release Linux
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.release.outputs.tag }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          files=()
+          for f in target/release/*.x64.so; do
+            cp "$BUNDLE" "$f.sigstore.json"
+            files+=("$f" "$f.sigstore.json" "$f.shasum")
+          done
+          gh release upload "$TAG" "${files[@]}" --clobber
+        shell: bash
   release-linux-arm64:
     runs-on: ubuntu-24.04-arm
     needs:
@@ -265,6 +280,8 @@ jobs:
     if: needs.release.outputs.tag != ''
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - name: Checkout source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -286,13 +303,25 @@ jobs:
           sha() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi; }
           for f in *.arm64.so; do sha "$f" > "$f.shasum"; done
         shell: bash
-      - name: Release Linux
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3
+      - name: Attest Linux
+        id: attest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
-          tag_name: ${{ needs.release.outputs.tag }}
-          files: |
-            target/release/*.arm64.so
-            target/release/*.arm64.so.shasum
+          subject-path: target/release/*.arm64.so
+      - name: Release Linux
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.release.outputs.tag }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          files=()
+          for f in target/release/*.arm64.so; do
+            cp "$BUNDLE" "$f.sigstore.json"
+            files+=("$f" "$f.sigstore.json" "$f.shasum")
+          done
+          gh release upload "$TAG" "${files[@]}" --clobber
+        shell: bash
   release-windows-x64:
     runs-on: windows-latest
     needs:
@@ -301,6 +330,7 @@ jobs:
     permissions:
       contents: write
       id-token: write
+      attestations: write
     steps:
       - name: Checkout source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -357,13 +387,25 @@ jobs:
           sha() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi; }
           for f in *.x64.dll; do sha "$f" > "$f.shasum"; done
         shell: bash
-      - name: Release Windows
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3
+      - name: Attest Windows
+        id: attest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
-          tag_name: ${{ needs.release.outputs.tag }}
-          files: |
-            target/release/*.x64.dll
-            target/release/*.x64.dll.shasum
+          subject-path: target/release/*.x64.dll
+      - name: Release Windows
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.release.outputs.tag }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          files=()
+          for f in target/release/*.x64.dll; do
+            cp "$BUNDLE" "$f.sigstore.json"
+            files+=("$f" "$f.sigstore.json" "$f.shasum")
+          done
+          gh release upload "$TAG" "${files[@]}" --clobber
+        shell: bash
   # azure/artifact-signing-action does not run on Windows ARM runners, so the
   # arm64 library is compiled on windows-11-arm and signed on windows-latest.
   build-windows-arm64:
@@ -404,6 +446,7 @@ jobs:
     permissions:
       contents: write
       id-token: write
+      attestations: write
     steps:
       - name: Download Windows arm64 library
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
@@ -451,13 +494,25 @@ jobs:
           sha() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi; }
           for f in *.arm64.dll; do sha "$f" > "$f.shasum"; done
         shell: bash
-      - name: Release Windows
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3
+      - name: Attest Windows
+        id: attest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
-          tag_name: ${{ needs.release.outputs.tag }}
-          files: |
-            target/release/*.arm64.dll
-            target/release/*.arm64.dll.shasum
+          subject-path: target/release/*.arm64.dll
+      - name: Release Windows
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.release.outputs.tag }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          files=()
+          for f in target/release/*.arm64.dll; do
+            cp "$BUNDLE" "$f.sigstore.json"
+            files+=("$f" "$f.sigstore.json" "$f.shasum")
+          done
+          gh release upload "$TAG" "${files[@]}" --clobber
+        shell: bash
   release-macos:
     runs-on: macos-latest
     needs:
@@ -465,6 +520,8 @@ jobs:
     if: needs.release.outputs.tag != ''
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - name: Checkout source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -509,11 +566,46 @@ jobs:
           sha() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi; }
           for f in *.dylib; do sha "$f" > "$f.shasum"; done
         shell: bash
-      - name: Release MacOS
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3
+      - name: Attest MacOS
+        id: attest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
-          tag_name: ${{ needs.release.outputs.tag }}
-          files: |
-            target/release/*.dylib
-            target/release/*.dylib.shasum
+          subject-path: target/release/*.dylib
+      - name: Release MacOS
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.release.outputs.tag }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          files=()
+          for f in target/release/*.dylib; do
+            cp "$BUNDLE" "$f.sigstore.json"
+            files+=("$f" "$f.sigstore.json" "$f.shasum")
+          done
+          gh release upload "$TAG" "${files[@]}" --clobber
+        shell: bash
   
+  # semantic-release creates the release as a draft so that the platform jobs can
+  # upload their assets and Sigstore bundles; immutable releases lock assets once a
+  # release is published, so it is published only after the last upload.
+  publish-release:
+    runs-on: ubuntu-latest
+    needs:
+      - release
+      - release-linux-x64
+      - release-linux-arm64
+      - release-windows-x64
+      - release-windows-arm64
+      - release-macos
+    if: needs.release.outputs.tag != ''
+    permissions:
+      contents: write
+    steps:
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.release.outputs.tag }}
+        run: gh release edit "$TAG" --draft=false
+        shell: bash

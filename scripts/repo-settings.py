@@ -312,6 +312,7 @@ def audit_repo(name):
         f.append(("warn", "unable to read rulesets: %s" % e))
     f += restricted_findings(name)
     f += pages_findings(name, rtype)
+    f += immutable_findings(name)
     f += badges_findings(name, rtype)
     f += description_findings(name, rtype)
     return {"repo": name, "type": rtype, "findings": f}
@@ -418,6 +419,31 @@ def pages_findings(name, rtype):
     if build != "workflow":
         return [("drift", "GitHub Pages builds from %s, expected GitHub Actions (build_type workflow)" % build)]
     return []
+
+
+def immutable_status(rc, out, err):
+    """Map the immutable-releases GET result: 200 with enabled, 404 when off."""
+    if rc == 0:
+        return "on" if json.loads(out or "{}").get("enabled") else "off"
+    if "404" in err or "Not Found" in out + err:
+        return "off"
+    return "unknown"
+
+
+def immutable_findings(name):
+    """Immutable releases lock assets and tags once a release is published."""
+    rc, out, err = gh(["api", "repos/%s/%s/immutable-releases" % (ORG, name)])
+    status = immutable_status(rc, out, err)
+    if status == "off":
+        return [("drift", "immutable releases are off")]
+    if status == "unknown":
+        return [("warn", "unable to read immutable releases (needs administration read): " + ((err.strip().splitlines() or ["?"])[0]))]
+    return []
+
+
+def apply_immutable(name, dry_run, fresh=False):
+    if fresh or immutable_findings(name):
+        run_call("PUT", "repos/%s/%s/immutable-releases" % (ORG, name), None, dry_run)
 
 
 def apply_pages(name, rtype, dry_run):
@@ -541,6 +567,7 @@ def apply_repo(name, rtype, dry_run, fresh=False):
         print("ruleset already matches")
     apply_restricted(name, dry_run)
     apply_pages(name, rtype, dry_run)
+    apply_immutable(name, dry_run, fresh)
     if rtype in TYPES:
         apply_badges(name, rtype, dry_run, fresh)
         apply_description(name, rtype, dry_run)
