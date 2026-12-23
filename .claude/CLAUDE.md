@@ -48,7 +48,7 @@ Each project type has a corresponding check action, test action, and release wor
 - Coverage: grcov with `RUSTFLAGS=-Cinstrument-coverage` and `llvm-tools-preview`
 - WASM build: `wasm-pack build --target web --no-pack`
 
-**Releases:** All release workflows use `semantic-release` with `conventionalcommits`. Both `docs` and `chore` commit types trigger a `patch` release. The `.releaserc` config is generated inline in the workflow at runtime. Releases require a `PUSH_TO_MAIN_TOKEN` secret; `CARGO_REGISTRY_TOKEN` is needed for Rust crate publishing. `semantic-release-rust` version `1.0.0-alpha.8` is pinned for Rust releases.
+**Releases:** All release workflows use `semantic-release` with `conventionalcommits`. Both `docs` and `chore` commit types trigger a `patch` release. The `.releaserc` config is generated inline in the workflow at runtime. Releases require a `PUSH_TO_MAIN_TOKEN` secret. `release-rust-library` and `release-bun-rust-library` publish to crates.io with trusted publishing: `rust-lang/crates-io-auth-action` (job needs `id-token: write`) exchanges the OIDC token for a short-lived crates.io token passed to semantic-release as `CARGO_REGISTRY_TOKEN`; there is no `CARGO_REGISTRY_TOKEN` secret. crates.io matches the `workflow_ref` claim, i.e. the caller's workflow file in the crate's repo, not the reusable file in `.github` (see README, Crates.io Publishing). `semantic-release-rust` version `1.0.0-alpha.8` is pinned for Rust releases.
 
 ## Release Artifact Targets
 
