@@ -116,5 +116,36 @@ class RepoOptions(unittest.TestCase):
         self.assertEqual(rs.option_diffs(repo), {"is_template": True})
 
 
+class ImmutableReleases(unittest.TestCase):
+    def test_enabled(self):
+        self.assertEqual(rs.immutable_status(0, '{"enabled": true, "enforced_by_owner": false}', ""), "on")
+
+    def test_disabled_body(self):
+        self.assertEqual(rs.immutable_status(0, '{"enabled": false}', ""), "off")
+
+    def test_not_found_means_off(self):
+        self.assertEqual(rs.immutable_status(1, '{"message":"Not Found"}', "gh: Not Found (HTTP 404)"), "off")
+
+    def test_forbidden_is_unknown(self):
+        self.assertEqual(rs.immutable_status(1, "", "gh: Resource not accessible (HTTP 403)"), "unknown")
+
+    def test_findings_and_apply(self):
+        calls = []
+        orig_gh, orig_run = rs.gh, rs.run_call
+        rs.run_call = lambda m, p, b, d: calls.append((m, p))
+        try:
+            rs.gh = lambda args, body=None: (1, "", "gh: Not Found (HTTP 404)")
+            self.assertEqual(rs.immutable_findings("runtime"), [("drift", "immutable releases are off")])
+            rs.apply_immutable("runtime", False)
+            rs.gh = lambda args, body=None: (0, '{"enabled": true}', "")
+            self.assertEqual(rs.immutable_findings("runtime"), [])
+            rs.apply_immutable("runtime", False)
+            rs.apply_immutable("new-repo", False, fresh=True)
+        finally:
+            rs.gh, rs.run_call = orig_gh, orig_run
+        self.assertEqual(calls, [("PUT", "repos/flowscripter/runtime/immutable-releases"),
+                                 ("PUT", "repos/flowscripter/new-repo/immutable-releases")])
+
+
 if __name__ == "__main__":
     unittest.main()
