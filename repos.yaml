@@ -43,8 +43,8 @@ repos:
     packages: ["@flowscripter/dynamic-plugin-framework"]
     depends_on: []
     dev_depends_on: []
-    dependents: ["dynamic-cli-framework", "example-cli", "example-host-application", "example-host-webapp", "example-plugin", "flowscripter-io-cli", "io-plugin-filesystem", "io-plugin-filesystem-native", "io-plugin-http", "io-plugin-s3", "pluggable-io-framework", "plugin-api", "runtime"]
-    dev_dependents: ["dynamic-cli-framework-api", "io-gateway-http"]
+    dependents: ["dynamic-cli-framework", "example-cli", "example-host-application", "example-host-webapp", "example-plugin", "flowscripter-io-cli", "io-gateway-http", "io-plugin-filesystem", "io-plugin-filesystem-native", "io-plugin-http", "io-plugin-s3", "pluggable-io-framework", "plugin-api", "runtime"]
+    dev_dependents: ["dynamic-cli-framework-api"]
   "example-cli":
     packages: ["@flowscripter/example-cli"]
     depends_on: ["dynamic-cli-framework", "dynamic-cli-framework-api", "dynamic-plugin-framework"]
@@ -90,7 +90,7 @@ repos:
   "flowscripter-io-cli":
     packages: ["@flowscripter/flowscripter-io-cli"]
     depends_on: ["dynamic-cli-framework", "dynamic-cli-framework-api", "dynamic-plugin-framework", "flowscripter-io-cli-hash-native", "pluggable-io-framework", "pluggable-io-framework-api"]
-    dev_depends_on: ["io-plugin-filesystem"]
+    dev_depends_on: ["io-gateway-http", "io-plugin-filesystem"]
     dependents: []
     dev_dependents: []
   "flowscripter-io-cli-hash-native":
@@ -107,10 +107,10 @@ repos:
     dev_dependents: []
   "io-gateway-http":
     packages: ["@flowscripter/io-gateway-http"]
-    depends_on: ["pluggable-io-framework", "pluggable-io-framework-api"]
-    dev_depends_on: ["dynamic-plugin-framework", "io-plugin-filesystem", "io-plugin-filesystem-native", "io-plugin-http", "io-plugin-s3"]
+    depends_on: ["dynamic-plugin-framework", "pluggable-io-framework", "pluggable-io-framework-api"]
+    dev_depends_on: ["io-plugin-filesystem", "io-plugin-filesystem-native", "io-plugin-http", "io-plugin-s3"]
     dependents: []
-    dev_dependents: []
+    dev_dependents: ["flowscripter-io-cli"]
   "io-plugin-exiftool":
     packages: ["@flowscripter/template-bun-library"]
     depends_on: []
@@ -242,12 +242,12 @@ release_order:
   - "flowscripter-io-cli-hash-native"
   - "io-plugin-filesystem"
   - "pluggable-io-framework"
-  - "flowscripter-io-cli"
-  - "homebrew-tap"
   - "io-plugin-filesystem-native"
   - "io-plugin-http"
   - "io-plugin-s3"
   - "io-gateway-http"
+  - "flowscripter-io-cli"
+  - "homebrew-tap"
   - "io-plugin-exiftool"
   - "io-plugin-ffprobe"
   - "io-plugin-mediainfo"
