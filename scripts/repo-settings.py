@@ -313,6 +313,7 @@ def audit_repo(name):
     f += restricted_findings(name)
     f += pages_findings(name, rtype)
     f += immutable_findings(name)
+    f += security_updates_findings(name)
     f += badges_findings(name, rtype)
     f += description_findings(name, rtype)
     return {"repo": name, "type": rtype, "findings": f}
@@ -446,6 +447,31 @@ def apply_immutable(name, dry_run, fresh=False):
         run_call("PUT", "repos/%s/%s/immutable-releases" % (ORG, name), None, dry_run)
 
 
+def security_updates_status(rc, out, err):
+    """Map the automated-security-fixes GET result: 200 with enabled, 404 when Dependabot is off."""
+    if rc == 0:
+        return "on" if json.loads(out or "{}").get("enabled") else "off"
+    if "404" in err or "Not Found" in out + err:
+        return "off"
+    return "unknown"
+
+
+def security_updates_findings(name):
+    """Dependabot security updates stay off; dependency updates come from the update workflows."""
+    rc, out, err = gh(["api", "repos/%s/%s/automated-security-fixes" % (ORG, name)])
+    status = security_updates_status(rc, out, err)
+    if status == "on":
+        return [("drift", "Dependabot security updates are on, expected off")]
+    if status == "unknown":
+        return [("warn", "unable to read Dependabot security updates (needs administration read): " + ((err.strip().splitlines() or ["?"])[0]))]
+    return []
+
+
+def apply_security_updates(name, dry_run, fresh=False):
+    if fresh or security_updates_findings(name):
+        run_call("DELETE", "repos/%s/%s/automated-security-fixes" % (ORG, name), None, dry_run)
+
+
 def apply_pages(name, rtype, dry_run):
     for lvl, msg in pages_findings(name, rtype):
         path = "repos/%s/%s/pages" % (ORG, name)
@@ -568,6 +594,7 @@ def apply_repo(name, rtype, dry_run, fresh=False):
     apply_restricted(name, dry_run)
     apply_pages(name, rtype, dry_run)
     apply_immutable(name, dry_run, fresh)
+    apply_security_updates(name, dry_run, fresh)
     if rtype in TYPES:
         apply_badges(name, rtype, dry_run, fresh)
         apply_description(name, rtype, dry_run)

@@ -147,5 +147,37 @@ class ImmutableReleases(unittest.TestCase):
                                  ("PUT", "repos/flowscripter/new-repo/immutable-releases")])
 
 
+class SecurityUpdates(unittest.TestCase):
+    def test_enabled(self):
+        self.assertEqual(rs.security_updates_status(0, '{"enabled": true, "paused": false}', ""), "on")
+
+    def test_disabled_body(self):
+        self.assertEqual(rs.security_updates_status(0, '{"enabled": false, "paused": false}', ""), "off")
+
+    def test_not_found_means_off(self):
+        self.assertEqual(rs.security_updates_status(1, '{"message":"Not Found"}', "gh: Not Found (HTTP 404)"), "off")
+
+    def test_forbidden_is_unknown(self):
+        self.assertEqual(rs.security_updates_status(1, "", "gh: Resource not accessible by personal access token (HTTP 403)"), "unknown")
+
+    def test_findings_and_apply(self):
+        calls = []
+        orig_gh, orig_run = rs.gh, rs.run_call
+        rs.run_call = lambda m, p, b, d: calls.append((m, p))
+        try:
+            rs.gh = lambda args, body=None: (0, '{"enabled": true, "paused": false}', "")
+            self.assertEqual(rs.security_updates_findings("runtime"),
+                             [("drift", "Dependabot security updates are on, expected off")])
+            rs.apply_security_updates("runtime", False)
+            rs.gh = lambda args, body=None: (0, '{"enabled": false, "paused": false}', "")
+            self.assertEqual(rs.security_updates_findings("runtime"), [])
+            rs.apply_security_updates("runtime", False)
+            rs.apply_security_updates("new-repo", False, fresh=True)
+        finally:
+            rs.gh, rs.run_call = orig_gh, orig_run
+        self.assertEqual(calls, [("DELETE", "repos/flowscripter/runtime/automated-security-fixes"),
+                                 ("DELETE", "repos/flowscripter/new-repo/automated-security-fixes")])
+
+
 if __name__ == "__main__":
     unittest.main()
