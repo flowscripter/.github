@@ -7,6 +7,7 @@ Every non-archived repository in the org follows the same settings:
 * branches deleted on merge
 * wiki off, and repository projects off except in `.github` (the org project board is the only board)
 * Dependabot alerts on
+* Dependabot security updates off: dependency updates come from the shared update workflows. Reading the setting needs administration read, and `scripts/security-audit.py alerts` fails when it is on.
 * immutable releases on, so a published release's assets and tag can't change (the release workflows that upload assets publish the release only after the last upload; ADR 0009). Reading the setting needs administration read.
 * GitHub Pages on, built from GitHub Actions, for the types whose release workflow deploys the docs site (`"pages": true` in `scripts/repo-types.json`: bun-library, bun-rust-library, bun-wasm-rust-library and bun-webapp)
 * a `badges` branch, which holds the README badges. The release workflow's `badges` job force-pushes it after each release. Without it the README badges are broken images.
